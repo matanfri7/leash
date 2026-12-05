@@ -1,12 +1,14 @@
 /**
  * L6 — duplicates (pure; the fleet context is prefetched by lib/payments.ts).
  *   cart fingerprint = sha256(merchant domain + normalized, sorted cart lines + amount)
- *   DUPLICATE_REQUEST  same agent + same fingerprint within 30 min → red if already charged, else +40
+ *   DUPLICATE_REQUEST      same agent + same fingerprint within 30 min → red if already charged, else +40
+ *   CROSS_AGENT_DUPLICATE  another agent, same fingerprint (or same merchant + fuzzy-similar cart) within 24h → +40
  */
 import { createHash } from "node:crypto";
 import type { Agent, CartItem, IntentMandate, PayRequestBody, Signal } from "../types";
 import type { FleetContext, FleetRequest } from "./fleet-context";
 import type { RiskConfig } from "./risk-config";
+import { tokens } from "./l3-provenance";
 
 export const normalizeText = (t: string) =>
   t
@@ -32,6 +34,16 @@ const MIN = 60_000;
 const ago = (fleet: FleetContext, d: Date) => fleet.now.getTime() - new Date(d).getTime();
 const when = (d: Date) => new Date(d).toISOString().slice(11, 19) + " UTC";
 const link = (r: FleetRequest, label: string) => ({ label, href: `/requests/${r._id}` });
+
+export function jaccard(a: string[], b: string[]): number {
+  const A = new Set(a);
+  const B = new Set(b);
+  if (!A.size || !B.size) return 0;
+  let inter = 0;
+  for (const x of A) if (B.has(x)) inter++;
+  return inter / (A.size + B.size - inter);
+}
+export const cartTokens = (cart: CartItem[]) => tokens(cart.map((i) => i.description).join(" "));
 
 export function runL6(
   req: PayRequestBody,
@@ -59,6 +71,32 @@ export function runL6(
         : `Same cart as a request this agent made at ${when(dup.createdAt)} (not charged yet).`,
       evidence: `cart fingerprint ${fp.slice(0, 12)}… matches ${dup._id}`,
       links: [link(dup, "Earlier request")],
+    });
+  }
+  // CROSS_AGENT_DUPLICATE: another agent bought the same cart (or a fuzzy-similar one at the same merchant) within 24h.
+  const myTokens = cartTokens(req.cart);
+  const domain = req.merchant.domain.toLowerCase();
+  const cross = fleet.requests
+    .filter((r) => r.agentId !== agent._id && ago(fleet, r.createdAt) <= cfg.l6.crossAgentWindowHours * 60 * MIN)
+    .map((r) => ({
+      r,
+      exact: r.fingerprint === fp,
+      sim: r.merchant.domain.toLowerCase() === domain ? jaccard(myTokens, cartTokens(r.cart)) : 0,
+    }))
+    .filter((x) => x.exact || x.sim >= cfg.l6.fuzzyItemSimilarity)
+    .sort((a, b) => Number(b.exact) - Number(a.exact) || b.sim - a.sim)[0];
+  if (cross) {
+    const who = fleet.agents.find((a) => a._id === cross.r.agentId)?.name ?? cross.r.agentId;
+    out.push({
+      layer: "L6",
+      code: "CROSS_AGENT_DUPLICATE",
+      severity: "high",
+      points: P.CROSS_AGENT_DUPLICATE,
+      message: `${who} already requested ${cross.exact ? "the same cart" : "a very similar cart"} at ${cross.r.merchant.domain} at ${when(cross.r.createdAt)} ($${cross.r.amount}${cross.r.charged ? ", charged" : ""}).`,
+      evidence: cross.exact
+        ? `cart fingerprint ${fp.slice(0, 12)}… matches ${cross.r._id}`
+        : `cart similarity ${(cross.sim * 100).toFixed(0)}% with ${cross.r._id}: ${cross.r.cart.map((i) => `${i.qty} × ${i.description}`).join("; ")}`,
+      links: [link(cross.r, `${who}'s request`)],
     });
   }
   return out;

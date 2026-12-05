@@ -468,6 +468,14 @@ export const CASES: Case[] = [
     input: () => base({ fleet: fleetWith({ requests: [past({ minAgo: 10 })] }) }),
   },
 
+  {
+    name: "cross-agent: another agent bought the same cart today → +40 (yellow)",
+    expected: "yellow",
+    score: 40,
+    includes: ["CROSS_AGENT_DUPLICATE"],
+    input: () => base({ fleet: fleetWith({ requests: [past({ minAgo: 180, agentId: "other-bot", charged: true })] }) }),
+  },
+
   // ── L4 behavior ──
   { name: "L4: repeat red + velocity → yellow", expected: "yellow", includes: ["REPEAT_RED", "HIGH_VELOCITY"], input: () => base({ recent: { lastWindow: 5, redRecent: 2 } }) },
 ];
