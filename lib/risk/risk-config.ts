@@ -131,9 +131,21 @@ export const RISK_CONFIG = {
   integrations: {
     timeoutMs: 5000,
     reputationTtlHours: 24,
-    vectorSimilarity: 0.85,
-    vectorDims: 384,
+    /**
+     * SIMILAR_TO_KNOWN_SCAM, per embedding mode (scores are never compared across modes): a page
+     * window must be ≥ min cosine-similar to a scam text AND ≥ margin closer to it than to the
+     * nearest benign merchant text. Calibrated on the demo pages + reworded-injection test
+     * (voyage-4: benign margins ≤ 0.10, reworded injection 0.26, demo scam 0.36;
+     *  MiniLM: benign ≤ 0.04, reworded 0.30, demo scam 0.39).
+     */
+    vectorSimilarity: {
+      voyage: { min: 0.5, margin: 0.17 },
+      local: { min: 0.5, margin: 0.16 },
+    },
   },
+
+  /** Signals that report the same evidence from different sources: only the highest counts. */
+  overlapGroups: [["SIMILAR_TO_KNOWN_SCAM", "KNOWN_FRAUD_PATTERN", "BAD_REPUTATION"]] as string[][],
 
   llm: {
     timeoutMs: 8000,

@@ -3,9 +3,11 @@
  * (scripts/create-indexes.ts) and by /api/reset.
  */
 import type { Collections } from "./db";
-import { DIMS } from "./integrations/embeddings";
+import { MODELS, type VectorMode } from "./integrations/embeddings";
 import { RISK_CONFIG } from "./risk/risk-config";
-import { VECTOR_INDEX } from "./scam-pages";
+import { VECTOR_INDEXES } from "./scam-pages";
+
+const LEGACY_INDEX = "scam_pages_vector";
 
 export async function createRegularIndexes(c: Collections) {
   const db = c.db;
@@ -25,33 +27,43 @@ export async function createRegularIndexes(c: Collections) {
       { checkedAt: 1 },
       { expireAfterSeconds: RISK_CONFIG.integrations.reputationTtlHours * 3600 },
     ),
-    db.collection("scam_pages").createIndex({ seenAt: -1 }),
+    db.collection("scam_pages").createIndex({ builtIn: 1, createdAt: -1 }),
   ]);
 }
 
-/** Atlas Vector Search index on scam_pages.embedding (384-dim cosine). Skips if it exists. */
+/**
+ * Atlas Vector Search: one index per embedding mode (never mixed), each with filters on label and
+ * model. Drops the pre-Voyage single index. With wait, polls until every index is queryable.
+ */
 export async function ensureVectorIndex(c: Collections, wait = false): Promise<string> {
   const col = c.db.collection("scam_pages");
   if (!(await c.db.listCollections({ name: "scam_pages" }).toArray()).length) await c.db.createCollection("scam_pages");
-  const existing = await col.listSearchIndexes(VECTOR_INDEX).toArray().catch(() => null);
+  const existing = (await col.listSearchIndexes().toArray().catch(() => null)) as { name: string; queryable?: boolean }[] | null;
   if (existing === null) return "search indexes unsupported here (not Atlas): in-app cosine fallback";
-  if (!existing.length) {
-    await col.createSearchIndex({
-      name: VECTOR_INDEX,
-      type: "vectorSearch",
-      definition: {
-        fields: [
-          { type: "vector", path: "embedding", numDimensions: DIMS, similarity: "cosine" },
-          { type: "filter", path: "domain" },
-        ],
-      },
-    });
+  if (existing.some((i) => i.name === LEGACY_INDEX)) await col.dropSearchIndex(LEGACY_INDEX).catch(() => {});
+  const created: string[] = [];
+  for (const mode of ["voyage", "local"] as VectorMode[]) {
+    const name = VECTOR_INDEXES[mode];
+    if (existing.some((i) => i.name === name)) continue;
+    await col.createSearchIndex({ name, type: "vectorSearch", definition: vectorIndexDefinition(mode) });
+    created.push(name);
   }
-  if (!wait) return existing.length ? "exists" : "created (building)";
+  if (!wait) return created.length ? `created ${created.join(", ")} (building)` : "exists";
   for (let i = 0; i < 36; i++) {
-    const [idx] = (await col.listSearchIndexes(VECTOR_INDEX).toArray()) as { queryable?: boolean }[];
-    if (idx?.queryable) return "queryable";
+    const idx = (await col.listSearchIndexes().toArray()) as { name: string; queryable?: boolean }[];
+    const pending = Object.values(VECTOR_INDEXES).filter((n) => !idx.find((x) => x.name === n)?.queryable);
+    if (!pending.length) return "queryable";
     await new Promise((r) => setTimeout(r, 5000));
   }
   return "created, still building";
+}
+
+export function vectorIndexDefinition(mode: VectorMode) {
+  return {
+    fields: [
+      { type: "vector", path: `vec_${mode}`, numDimensions: MODELS[mode].dims, similarity: "cosine" },
+      { type: "filter", path: "label" },
+      { type: "filter", path: `model_${mode}` },
+    ],
+  };
 }

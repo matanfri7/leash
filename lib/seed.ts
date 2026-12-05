@@ -1,6 +1,8 @@
 import type { Collections } from "./db";
 import { appendAudit } from "./governance/audit-log";
 import { createRegularIndexes, ensureVectorIndex } from "./indexes";
+import { waitForVectorSearch } from "./scam-pages";
+import { loadThreatLibrary } from "./threat-library";
 import { CATALOG, REGISTRY_BRANDS, REGISTRY_FILLERS } from "./merchants";
 import type { Agent, HistoryItem, IntentMandate, Policy, RegistryMerchant } from "./types";
 import type { Department, Subscription } from "./risk/fleet-context";
@@ -189,8 +191,17 @@ export function demoRegistry(): RegistryMerchant[] {
   return [...fromCatalog, ...fillers];
 }
 
-/** Wipe all demo collections and reseed. Used by `npm run seed` and POST /api/reset. */
+/**
+ * Reset, in order: indexes → day-1 threat library (cached embeddings) → wait until vector search
+ * is queryable → wipe + seed agents, mandates and the rest. Used by `npm run seed` and POST /api/reset.
+ */
 export async function seedDemo(c: Collections) {
+  await createRegularIndexes(c);
+  const vectorIndex = await ensureVectorIndex(c, true).catch((e) => `unavailable: ${e instanceof Error ? e.message : e}`);
+  await c.db.collection("scam_pages").deleteMany({ builtIn: { $ne: true } }); // learned incidents only
+  const threatLibrary = await loadThreatLibrary(c);
+  const vectorSearch = await waitForVectorSearch(c).catch((e) => ({ error: String(e) }));
+
   await Promise.all([
     c.agents.deleteMany({}),
     c.mandates.deleteMany({}),
@@ -200,7 +211,6 @@ export async function seedDemo(c: Collections) {
     c.merchants.deleteMany({}),
     c.incidents.deleteMany({}),
     c.db.collection("merchant_reputation").deleteMany({ mode: { $ne: "live" } }), // keep real lookups (24h TTL)
-    c.db.collection("scam_pages").deleteMany({}),
     c.db.collection("subscriptions").deleteMany({}),
     c.db.collection("merchant_status").deleteMany({}),
     c.db.collection("departments").deleteMany({}),
@@ -214,8 +224,6 @@ export async function seedDemo(c: Collections) {
   await c.db.collection<Subscription>("subscriptions").insertMany(demoSubscriptions());
   await c.db.collection<Department>("departments").insertMany(demoDepartments());
   await appendAudit(c, { type: "demo.reset", actor: "dashboard", data: { agents: demoAgents().map((a) => a._id) } });
-  await createRegularIndexes(c);
-  const vectorIndex = await ensureVectorIndex(c).catch((e) => `unavailable: ${e instanceof Error ? e.message : e}`);
 
   return {
     agents: demoAgents().length,
@@ -224,5 +232,7 @@ export async function seedDemo(c: Collections) {
     subscriptions: demoSubscriptions().length,
     departments: demoDepartments().length,
     vectorIndex,
+    vectorSearch,
+    threatLibrary,
   };
 }

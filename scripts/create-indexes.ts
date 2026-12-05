@@ -7,7 +7,7 @@ async function main() {
   const c = await cols();
   await createRegularIndexes(c);
   console.log("Regular + TTL indexes: ok");
-  console.log("Vector index scam_pages_vector:", await ensureVectorIndex(c, true));
+  console.log("Vector indexes scam_pages_voyage + scam_pages_local:", await ensureVectorIndex(c, true));
   await closeDb();
 }
 
