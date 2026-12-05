@@ -53,7 +53,11 @@ export default function EnginePanel() {
     if (!confirm("Reset demo data?")) return;
     setNotice(null);
     try {
-      await fetch("/api/reset", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+      await fetch("/api/reset", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      });
     } catch {
       /* client reset still runs */
     }
@@ -65,27 +69,13 @@ export default function EnginePanel() {
     <section className="rounded-[14px] bg-white p-3 shadow-sm ring-1 ring-[var(--leash-border)]">
       <div className="flex flex-wrap items-center gap-2">
         <span className="live-dot h-2 w-2 rounded-full bg-[var(--leash-ok)]" />
-<<<<<<< HEAD
-        <span className="text-xs font-semibold text-[var(--leash-navy)]">{statusLabel}</span>
-        {demo && (
-          <span className="rounded-full bg-[var(--leash-canvas)] px-2 py-0.5 text-[10px] font-medium text-[var(--leash-muted)]">
-            Local demo · no database required
-          </span>
-        )}
-        {frozen.length > 0 && (
-          <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">
-            Frozen: {frozen.map((a) => a.name).join(", ")}
-          </span>
-        )}
-        <div className="ml-auto">
-          <RunDemoButton compact />
-        </div>
-=======
         <span className="text-xs font-semibold text-[var(--leash-navy)]">Demo fleet live</span>
         <span className="rounded-full bg-[var(--leash-canvas)] px-2 py-0.5 text-[10px] font-medium text-[var(--leash-muted)]">
           No database required
         </span>
->>>>>>> 048a08b (Force Demo fleet live; never show Mongo offline banner)
+        <div className="ml-auto">
+          <RunDemoButton compact />
+        </div>
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
