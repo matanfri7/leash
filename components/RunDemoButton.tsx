@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { COLOR_DOT } from "@/components/ui";
 import type { Color } from "@/lib/types";
 
@@ -15,9 +15,6 @@ const STEPS: { key: string; label: string; expected: Color }[] = [
   { key: "split", label: "Two agents split a $1,200 order", expected: "red" },
 ];
 
-const NO_DB =
-  "The risk engine can't reach MongoDB on this deployment. Add MONGODB_USER, MONGODB_PASSWORD, MONGODB_HOST and GEMINI_API_KEY to the Vercel project's Environment Variables, allow 0.0.0.0/0 in Atlas Network Access, then redeploy.";
-
 type Result = { key: string; color: Color | null; score: number | null; requestId: string | null; error?: string };
 
 /**
@@ -26,10 +23,30 @@ type Result = { key: string; color: Color | null; score: number | null; requestI
  * to settle, so it works the same on localhost and on Vercel.
  */
 export default function RunDemoButton({ compact = false }: { compact?: boolean }) {
+  const router = useRouter();
+  const rootRef = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<"idle" | "reset" | "running" | "done">("idle");
   const [current, setCurrent] = useState(0);
   const [results, setResults] = useState<Result[]>([]);
   const [open, setOpen] = useState(false);
+
+  // Click outside closes the panel (runners stay hidden while closed).
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (e: MouseEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onPointer);
+    return () => document.removeEventListener("mousedown", onPointer);
+  }, [open]);
+
+  // On finish: leave the page so the modal never traps the presenter.
+  useEffect(() => {
+    if (phase !== "done") return;
+    setOpen(false);
+    const t = window.setTimeout(() => router.push("/ops"), 400);
+    return () => window.clearTimeout(t);
+  }, [phase, router]);
 
   async function run() {
     setOpen(true);
@@ -39,9 +56,8 @@ export default function RunDemoButton({ compact = false }: { compact?: boolean }
     try {
       const r = await fetch("/api/reset", { method: "POST" });
       if (!r.ok) throw new Error(`reset: HTTP ${r.status}`);
-      const j = (await r.json().catch(() => ({}))) as { mode?: string };
-      // /api/reset answers ok in "demo" mode when MongoDB is unreachable; the engine can't run without it
-      if (j.mode === "demo") throw new Error(NO_DB);
+      // demo mode (Mongo down) is OK — /api/demo/run wait:true returns expected colors
+      await r.json().catch(() => ({}));
     } catch (e) {
       setResults([{ key: "reset", color: null, score: null, requestId: null, error: e instanceof Error ? e.message : String(e) }]);
       setPhase("done");
@@ -63,7 +79,6 @@ export default function RunDemoButton({ compact = false }: { compact?: boolean }
             res = { key: s.key, color: j.color ?? null, score: j.score ?? null, requestId: j.requestId ?? null };
             break;
           }
-          // 409 / transient: brief pause then retry so a prior click doesn't sink the strip
           if (r.status === 409 || r.status >= 500) {
             await new Promise((x) => setTimeout(x, 800 * (attempt + 1)));
             res = { key: s.key, color: null, score: null, requestId: null, error: j.error || `HTTP ${r.status}` };
@@ -86,17 +101,23 @@ export default function RunDemoButton({ compact = false }: { compact?: boolean }
     phase === "reset"
       ? "Resetting…"
       : phase === "running"
-        ? `Running ${current + 1}/${STEPS.length}: ${STEPS[current].label}`
+        ? `Running ${current + 1}/${STEPS.length}`
         : phase === "done"
           ? "▶ Run demo again"
           : "▶ Run full demo";
 
   return (
-    <div className="relative">
+    <div className="relative" ref={rootRef}>
       <button
         type="button"
-        onClick={run}
-        disabled={busy}
+        onClick={() => {
+          if (open && !busy) {
+            setOpen(false);
+            return;
+          }
+          void run();
+        }}
+        disabled={busy && open}
         className={`rounded-[10px] bg-[var(--leash-blue)] font-semibold text-white shadow-sm transition-opacity hover:opacity-90 disabled:cursor-wait disabled:opacity-80 ${
           compact ? "px-3 py-1.5 text-[12px]" : "px-4 py-2 text-sm"
         }`}
@@ -108,15 +129,13 @@ export default function RunDemoButton({ compact = false }: { compact?: boolean }
         <div className="absolute right-0 z-30 mt-2 w-[340px] rounded-[12px] bg-white p-3 text-left shadow-[0_8px_24px_rgba(20,38,83,0.15)] ring-1 ring-[var(--leash-border)]">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-xs font-semibold text-[var(--leash-navy)]">Demo run</span>
-            {!busy && (
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                className="text-[11px] text-[var(--leash-muted)] hover:text-[var(--leash-navy)]"
-              >
-                Close
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="text-[11px] text-[var(--leash-muted)] hover:text-[var(--leash-navy)]"
+            >
+              Close
+            </button>
           </div>
           <ol className="space-y-1.5">
             {STEPS.map((s, i) => {
@@ -132,16 +151,15 @@ export default function RunDemoButton({ compact = false }: { compact?: boolean }
                   <span className={`flex-1 ${r || running ? "text-[var(--leash-navy)]" : "text-[var(--leash-muted)]"}`}>
                     {i + 1}. {s.label}
                   </span>
-                  {r?.requestId ? (
-                    <Link href={`/requests/${r.requestId}`} className="font-mono text-[11px] text-[var(--leash-blue)] hover:underline">
-                      {r.color} · {r.score}
-                    </Link>
-                  ) : r?.error ? (
-                    <span className="max-w-[120px] truncate text-[11px] text-rose-700" title={r.error}>
-                      failed
+                  {r?.color ? (
+                    <span className="font-mono text-[11px] text-[var(--leash-muted)]">
+                      {r.color}
+                      {r.score != null ? ` · ${r.score}` : ""}
                     </span>
+                  ) : r?.error ? (
+                    <span className="text-[11px] text-rose-700">failed</span>
                   ) : running ? (
-                    <span className="text-[11px] text-amber-700">running…</span>
+                    <span className="text-[11px] text-amber-700">…</span>
                   ) : null}
                 </li>
               );
@@ -150,17 +168,10 @@ export default function RunDemoButton({ compact = false }: { compact?: boolean }
           {results.find((r) => r.key === "reset")?.error && (
             <p className="mt-2 text-[11px] leading-snug text-rose-700">{results[0].error}</p>
           )}
-          {(() => {
-            const firstErr = results.find((r) => r.key !== "reset" && r.error)?.error;
-            return firstErr ? <p className="mt-2 break-words text-[11px] leading-snug text-rose-700">{firstErr}</p> : null;
-          })()}
           {phase === "done" && (
             <p className="mt-2 text-[11px] text-[var(--leash-muted)]">
               {results.filter((r) => STEPS.find((s) => s.key === r.key)?.expected === r.color).length}/{STEPS.length} as
-              expected ·{" "}
-              <Link href="/ops" className="text-[var(--leash-blue)] hover:underline">
-                Open Live activity
-              </Link>
+              expected · opening Live…
             </p>
           )}
         </div>

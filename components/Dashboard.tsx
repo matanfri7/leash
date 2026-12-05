@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState } from "react";
-import { money, ScorePill, timeOf, useAction, useClientReady } from "./ui";
+import { money, useAction, useClientReady } from "./ui";
 import EnginePanel from "./EnginePanel";
 import FleetAgentCard from "@/components/fleet/FleetAgentCard";
 import AddAgentModal from "@/components/shell/AddAgentModal";
@@ -42,7 +41,7 @@ export default function Dashboard() {
   const ready = useClientReady();
   const fleet = ready ? liveFleet : INITIAL_AGENTS;
   const purchases = ready ? livePurchases : SEED_PURCHASES;
-  const todaySpend = ready ? spendToday : 1680;
+  const todaySpend = ready ? spendToday : 0;
   const [groupBy, setGroupBy] = useState<GroupBy>("dept");
   const [openDept, setOpenDept] = useState<string | null>("marketing");
   const [decideConfirm, setDecideConfirm] = useState<ConfirmDecide | null>(null);
@@ -187,7 +186,6 @@ export default function Dashboard() {
 
   const protectedN = fleet.filter((a) => a.protected).length;
   const heldN = attention.filter((a) => a.kind === "held").length;
-  const protectN = attention.filter((a) => a.kind === "protect").length;
 
   const groups = useMemo(() => {
     if (groupBy === "platform") {
@@ -255,44 +253,30 @@ export default function Dashboard() {
       {/* Two columns: Needs you | Agents */}
       <div className="grid min-h-0 flex-1 gap-5 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
         <section className="flex min-h-0 flex-col gap-3">
-          <div>
-            <h2 className="text-sm font-semibold text-[var(--leash-navy)]">
-              Needs you{" "}
-              {attention.length > 0 && (
-                <span className="text-[var(--leash-warn)]">
-                  ({heldN ? `${heldN} payment${heldN === 1 ? "" : "s"}` : ""}
-                  {heldN && protectN ? " · " : ""}
-                  {protectN ? `${protectN} Protect` : ""})
-                </span>
-              )}
-            </h2>
-            <p className="text-xs text-[var(--leash-muted)]">Payment holds or turn on Protect</p>
-          </div>
+          <h2 className="text-sm font-semibold text-[var(--leash-navy)]">
+            Needs you
+            {attention.length > 0 ? (
+              <span className="ml-1.5 font-mono text-[var(--leash-warn)]">{attention.length}</span>
+            ) : null}
+          </h2>
 
           {!attention.length ? (
-            <div className="rounded-[14px] border border-dashed border-[var(--leash-border)] bg-white p-5 text-sm text-[var(--leash-muted)]">
-              <p className="font-medium text-[var(--leash-navy)]">You&apos;re clear</p>
-              <p className="mt-1 text-xs leading-relaxed">
-                Payments waiting for you, and agents that need Protect, show up here.
-              </p>
+            <div className="rounded-[14px] border border-dashed border-[var(--leash-border)] bg-white px-4 py-3 text-sm text-[var(--leash-muted)]">
+              Clear
             </div>
           ) : (
-            <div className="max-h-[72vh] space-y-2.5 overflow-y-auto pr-1">
+            <div className="max-h-[72vh] space-y-2 overflow-y-auto pr-1">
               {attention.map((item) => {
                 if (item.kind === "blocked") {
                   return (
                     <article
                       key={item.id}
-                      className="rounded-[14px] bg-white p-4 shadow-sm ring-1 ring-rose-200"
+                      className="rounded-[14px] bg-white px-3.5 py-3 ring-1 ring-rose-200"
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold uppercase text-rose-700">
-                          Blocked by Leash
-                        </span>
-                        <span className="font-mono text-[10px] text-[var(--leash-muted)]">{timeOf(item.at)}</span>
-                      </div>
-                      <p className="mt-2 text-sm font-semibold leading-snug text-[var(--leash-navy)]">{item.line}</p>
-                      <EngineReasons live={item.live} />
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-rose-700">Blocked</p>
+                      <p className="mt-1 text-sm font-semibold leading-snug text-[var(--leash-navy)]">
+                        {item.agent?.name ?? "Agent"} · {money(item.amount)} · {item.merchant}
+                      </p>
                     </article>
                   );
                 }
@@ -300,35 +284,13 @@ export default function Dashboard() {
                   return (
                     <article
                       key={item.id}
-                      className="space-y-2 rounded-[14px] bg-white p-3 shadow-sm ring-1 ring-amber-200/80"
+                      className="rounded-[14px] bg-white px-3.5 py-3 ring-1 ring-amber-200/80"
                     >
-                      <div className="flex items-start justify-between gap-2 px-0.5">
-                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-900">
-                          Payment hold
-                        </span>
-                        <span className="font-mono text-[10px] text-[var(--leash-muted)]">{timeOf(item.at)}</span>
-                      </div>
-                      <p className="px-0.5 text-sm font-semibold leading-snug text-[var(--leash-navy)]">
-                        {item.line}
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-amber-900">Hold</p>
+                      <p className="mt-1 text-sm font-semibold leading-snug text-[var(--leash-navy)]">
+                        {item.agent?.name ?? "Agent"} · {money(item.amount)} · {item.merchant}
                       </p>
-                      {item.live && <EngineReasons live={item.live} />}
-                      {item.agent && (
-                        <FleetAgentCard
-                          agent={item.agent}
-                          size="list"
-                          onSelect={() => {
-                            select({ type: "agent", id: item.agent!.id, name: item.agent!.name });
-                            setMapView({ level: "dept", deptId: item.agent!.deptId });
-                          }}
-                          onProtect={() =>
-                            openProtectModal(
-                              item.agent!.id,
-                              item.agent!.protected ? "settings" : "protect",
-                            )
-                          }
-                        />
-                      )}
-                      <div className="flex flex-wrap items-center gap-3 px-0.5">
+                      <div className="mt-2.5 flex items-center gap-3">
                         <button
                           type="button"
                           onClick={() =>
@@ -340,7 +302,7 @@ export default function Dashboard() {
                               agentName: item.agent?.name ?? "this agent",
                             })
                           }
-                          className="rounded-[10px] bg-[var(--leash-navy)] px-4 py-2 text-xs font-bold text-white"
+                          className="rounded-[10px] bg-[var(--leash-navy)] px-3.5 py-1.5 text-xs font-bold text-white"
                         >
                           Approve
                         </button>
@@ -366,29 +328,25 @@ export default function Dashboard() {
                 return (
                   <article
                     key={item.id}
-                    className="space-y-2 rounded-[14px] bg-[var(--leash-canvas)]/50 p-3 ring-1 ring-[var(--leash-border)]"
+                    className="flex items-center justify-between gap-3 rounded-[14px] bg-white px-3.5 py-3 ring-1 ring-[var(--leash-border)]"
                   >
-                    <div className="flex items-start justify-between gap-2 px-0.5">
-                      <span className="rounded-full bg-[var(--leash-blue-soft)] px-2 py-0.5 text-[10px] font-bold uppercase text-[var(--leash-blue)]">
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-[var(--leash-blue)]">
                         {item.agent.protected ? "Check Protect" : "Turn on Protect"}
-                      </span>
-                      <span className="text-[10px] text-[var(--leash-muted)]">{item.at}</span>
+                      </p>
+                      <p className="mt-0.5 truncate text-sm font-semibold text-[var(--leash-navy)]">
+                        {item.agent.name}
+                      </p>
                     </div>
-                    <p className="px-0.5 text-xs leading-snug text-[var(--leash-muted)]">{item.line}</p>
-                    <FleetAgentCard
-                      agent={item.agent}
-                      size="list"
-                      onSelect={() => {
-                        select({ type: "agent", id: item.agent.id, name: item.agent.name });
-                        setMapView({ level: "dept", deptId: item.agent.deptId });
-                      }}
-                      onProtect={() =>
-                        openProtectModal(
-                          item.agent.id,
-                          item.agent.protected ? "settings" : "protect",
-                        )
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openProtectModal(item.agent.id, item.agent.protected ? "settings" : "protect")
                       }
-                    />
+                      className="shrink-0 rounded-[10px] bg-[var(--leash-blue)] px-3 py-1.5 text-xs font-bold text-white"
+                    >
+                      Protect
+                    </button>
                   </article>
                 );
               })}
@@ -551,32 +509,6 @@ export default function Dashboard() {
             onClick={() => setDecideConfirm(null)}
           />
         </div>
-      )}
-    </div>
-  );
-}
-
-/** Why the real risk engine stopped this request, with a link to the full forensic view. */
-function EngineReasons({ live }: { live: NonNullable<Purchase["live"]> }) {
-  return (
-    <div className="mt-2 rounded-[10px] bg-[var(--leash-canvas)] p-2.5">
-      <div className="flex items-center gap-2 text-[11px] font-semibold text-[var(--leash-navy)]">
-        <ScorePill score={live.score} color={live.color} />
-        <span>Risk score</span>
-        <Link href={`/requests/${live.requestId}`} className="ml-auto text-[var(--leash-blue)] hover:underline">
-          See why →
-        </Link>
-      </div>
-      {live.cart && <p className="mt-1.5 truncate text-[11px] text-[var(--leash-muted)]">Cart: {live.cart}</p>}
-      {live.reasons.length > 0 && (
-        <ul className="mt-1.5 space-y-1">
-          {live.reasons.map((r, i) => (
-            <li key={i} className="flex gap-1.5 text-xs leading-snug text-[var(--leash-navy)]">
-              <span className="font-mono text-[10px] text-rose-700">{live.codes[i]}</span>
-              <span>{r}</span>
-            </li>
-          ))}
-        </ul>
       )}
     </div>
   );

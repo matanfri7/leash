@@ -186,7 +186,7 @@ export function BoProvider({ children }: { children: ReactNode }) {
   const [manageConnectorId, setManageConnectorId] = useState<string | null>(null);
   const [connectProtectId, setConnectProtectId] = useState<string | null>(null);
   /** Mid-morning baseline; ticks slowly so Today stays realistic (~low thousands) */
-  const [spendToday, setSpendToday] = useState(1680);
+  const [spendToday, setSpendToday] = useState(0);
   const deptTickRef = useRef(0);
   const [feed, setFeed] = useState<Feed | null>(null);
   /** Optimistic human decisions on engine rows until the next feed confirms them. */
@@ -546,7 +546,7 @@ export function BoProvider({ children }: { children: ReactNode }) {
   const resetDemoFleet = useCallback(() => {
     setAgents(INITIAL_AGENTS.map((a) => ({ ...a, settings: { ...a.settings }, recentFlags: [...a.recentFlags] })));
     setPurchases(SEED_PURCHASES.map((p) => ({ ...p })));
-    setSpendToday(1680);
+    setSpendToday(0);
     setLiveOverride({});
     setFeed({ mode: "demo", requests: [], agents: [], serverTime: new Date().toISOString() });
   }, []);
@@ -597,7 +597,7 @@ export function BoProvider({ children }: { children: ReactNode }) {
       closeConnectProtect,
       resolvePurchase,
       resolveHeld,
-      spendToday: hydrated ? spendToday + liveSpend : 1680,
+      spendToday: hydrated ? spendToday + liveSpend : 0,
       addAgent,
       updateAgent,
       deleteAgent,

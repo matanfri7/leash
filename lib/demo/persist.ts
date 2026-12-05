@@ -13,9 +13,9 @@ import {
  * Bump when demo seed agents/lanes change so refresh picks up new INITIAL_AGENTS.
  * Also clears older keys so stale sparse fleets cannot linger under a prior version.
  */
-const SEED_VERSION = 3;
+const SEED_VERSION = 4;
 const KEY = `leash-bo-demo-v${SEED_VERSION}`;
-const LEGACY_KEYS = ["leash-bo-demo-v1", "leash-bo-demo-v2"];
+const LEGACY_KEYS = ["leash-bo-demo-v1", "leash-bo-demo-v2", "leash-bo-demo-v3"];
 
 export type BoPersisted = {
   seedVersion: number;
@@ -59,7 +59,7 @@ export function loadBoPersisted(): BoPersisted | null {
       agents: parsed.agents,
       purchases: Array.isArray(parsed.purchases) ? parsed.purchases : SEED_PURCHASES,
       connectors: Array.isArray(parsed.connectors) ? parsed.connectors : USER_CONNECTORS,
-      spendToday: typeof parsed.spendToday === "number" ? parsed.spendToday : 1680,
+      spendToday: typeof parsed.spendToday === "number" ? parsed.spendToday : 0,
     };
   } catch {
     return null;
@@ -88,6 +88,6 @@ export function defaultBoPersisted(): BoPersisted {
     agents: INITIAL_AGENTS,
     purchases: SEED_PURCHASES,
     connectors: USER_CONNECTORS,
-    spendToday: 1680,
+    spendToday: 0,
   };
 }
