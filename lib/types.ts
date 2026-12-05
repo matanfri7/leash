@@ -153,6 +153,7 @@ export interface PaymentRequest {
   chargeCount?: number;
   counterfactual?: { state: "pending" | "done" | "skipped" | "failed"; note?: string };
   evidencePath?: string;
+  evidenceStore?: "archil" | "archil-mount" | "local";
   createdAt: Date;
   reviewedAt?: Date;
   reviewedBy?: string;

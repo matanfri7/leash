@@ -3,8 +3,10 @@
  *   1. counterfactual replay (L3) — may escalate the color
  *   2. fleet memory (Cognee): remember red incidents, link requests that memory caught
  *   3. scam pages (Atlas Vector Search): embed + store pages of red requests
+ *   4. evidence (Archil): forensic audit trail of the run
  * Steps run in order; one failing step never stops the next.
  */
+import { storeEvidence } from "./audit-trail";
 import { cols } from "./db";
 import { recordProtection, rememberIncident } from "./fleet-memory";
 import { storeScamPages } from "./scam-pages";
@@ -56,10 +58,17 @@ async function scamPagesStep(requestId: string) {
   if (r) await storeScamPages(c, r, await c.merchants.find({}).toArray());
 }
 
+async function evidenceStep(requestId: string) {
+  const c = await cols();
+  const r = await c.requests.findOne({ _id: requestId });
+  if (r) await storeEvidence(c, r);
+}
+
 const STEPS: [string, Step][] = [
   ["counterfactual", counterfactualStep],
   ["fleet-memory", fleetMemoryStep],
   ["scam-pages", scamPagesStep],
+  ["evidence", evidenceStep], // last: captures the final color and counterfactual signals
 ];
 
 export async function postProcessPayment(requestId: string) {

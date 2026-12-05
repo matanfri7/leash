@@ -44,3 +44,6 @@ next-env.d.ts
 .mongo-data/
 
 !.env.example
+
+# forensic audit trail, local fallback when no Archil disk is configured
+/audit-trail/

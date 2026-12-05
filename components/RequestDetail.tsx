@@ -131,14 +131,7 @@ export default function RequestDetail() {
         ) : (
           <p className="text-sm text-slate-500">none</p>
         )}
-        {r.evidencePath && (
-          <p className="mt-2 text-xs">
-            Forensic audit trail:{" "}
-            <a href={`/api/evidence/${r._id}`} className="text-sky-300 underline" target="_blank" rel="noreferrer">
-              {r.evidencePath}
-            </a>
-          </p>
-        )}
+        <EvidenceFiles requestId={r._id} evidencePath={r.evidencePath} />
       </Card>
 
       {r.context.reasoningTrace && (
@@ -146,6 +139,42 @@ export default function RequestDetail() {
           <pre className="max-h-64 overflow-auto whitespace-pre-wrap text-xs text-slate-400">{r.context.reasoningTrace}</pre>
         </Card>
       )}
+    </div>
+  );
+}
+
+/** Files of the forensic audit trail (Archil disk), served as text/plain. */
+function EvidenceFiles({ requestId, evidencePath }: { requestId: string; evidencePath?: string }) {
+  const [m, setM] = useState<{ store: string; files: { name: string; bytes: number; sha256: string }[] } | null>(null);
+  useEffect(() => {
+    if (!evidencePath) return;
+    fetch(`/api/evidence/${requestId}`, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((j) => !j.error && setM(j))
+      .catch(() => {});
+  }, [requestId, evidencePath]);
+  if (!evidencePath) return <p className="mt-2 text-xs text-slate-500">Forensic audit trail: writing…</p>;
+  return (
+    <div className="mt-3 rounded-lg bg-slate-900/60 p-3 text-xs ring-1 ring-slate-800">
+      <div className="mb-1 flex items-center gap-2">
+        <span className="font-semibold text-slate-300">Forensic audit trail</span>
+        <span className="rounded bg-teal-500/15 px-1.5 text-[10px] text-teal-300 ring-1 ring-teal-500/30">Archil · {m?.store ?? "…"}</span>
+        <a href={`/api/evidence/${requestId}`} target="_blank" rel="noreferrer" className="ml-auto font-mono text-sky-300 underline">
+          {evidencePath}
+        </a>
+      </div>
+      <ul className="grid gap-0.5 md:grid-cols-2">
+        {m?.files.map((f) => (
+          <li key={f.name} className="truncate font-mono">
+            <a href={`/api/evidence/${requestId}?file=${encodeURIComponent(f.name)}`} target="_blank" rel="noreferrer" className="text-slate-300 underline hover:text-white">
+              {f.name}
+            </a>{" "}
+            <span className="text-slate-600">
+              {f.bytes} B · sha256 {f.sha256.slice(0, 10)}…
+            </span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
