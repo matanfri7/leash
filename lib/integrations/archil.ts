@@ -9,7 +9,8 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { withIntegration } from "./_base";
 
-const LOCAL_ROOT = path.join(process.cwd(), "audit-trail");
+// Serverless deploys (Vercel) have a read-only filesystem except /tmp.
+const LOCAL_ROOT = process.env.VERCEL ? "/tmp/audit-trail" : path.join(process.cwd(), "audit-trail");
 
 export type EvidenceStore = "archil" | "archil-mount" | "local";
 
