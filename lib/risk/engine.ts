@@ -98,6 +98,30 @@ async function coreLayer(
   }
 }
 
+/**
+ * No double counting: signals in one RISK_CONFIG.overlapGroups group (vector similarity, fleet
+ * memory, web reputation) report the same evidence from different sources, so only the highest
+ * counts. The others stay as evidence with points 0 and a note; their severity (e.g. a critical
+ * fleet-memory match) is unchanged.
+ */
+export function applyOverlap(signals: Signal[], cfg: RiskConfig): Signal[] {
+  const out = [...signals];
+  for (const group of cfg.overlapGroups ?? []) {
+    const idx = out.map((s, i) => [s, i] as const).filter(([s]) => group.includes(s.code) && s.points > 0);
+    if (idx.length < 2) continue;
+    const [top] = [...idx].sort((a, b) => b[0].points - a[0].points);
+    for (const [s, i] of idx) {
+      if (i === top[1]) continue;
+      out[i] = {
+        ...s,
+        points: 0,
+        message: `${s.message} (Would be +${s.points}; not added: overlaps with ${top[0].code} +${top[0].points}, only the highest of ${group.join(" / ")} counts.)`,
+      };
+    }
+  }
+  return out;
+}
+
 /** Score → color, given the agent's reputation. L0 hits and critical signals are always red. */
 export function colorFor(
   signals: Signal[],
@@ -105,7 +129,7 @@ export function colorFor(
   cfg: RiskConfig,
   coreFailed = false,
 ): { score: number; color: Color; yellowAt: number; redAt: number; critical: boolean } {
-  const score = Math.min(100, signals.reduce((s, x) => s + Math.max(0, x.points), 0));
+  const score = Math.min(100, applyOverlap(signals, cfg).reduce((s, x) => s + Math.max(0, x.points), 0));
   const yellowAt = yellowThreshold(reputation, cfg);
   const redAt = cfg.thresholds.red;
   const critical = signals.some((s) => s.severity === "critical");
@@ -145,7 +169,7 @@ export async function evaluate(input: EngineInput): Promise<RiskResult> {
   for (const e of input.enrichers ?? []) layers.push(enrichLayer(e, input, cfg));
 
   const outs = await Promise.all(layers);
-  const signals = outs.flatMap((o) => o.signals);
+  const signals = applyOverlap(outs.flatMap((o) => o.signals), cfg);
   const coreFailed = outs.some((o) => o.failed);
   const c = colorFor(signals, agent.reputation, cfg, coreFailed);
   return { ...c, signals, coreFailed, provenance };

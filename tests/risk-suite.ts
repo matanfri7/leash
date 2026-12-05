@@ -361,6 +361,23 @@ export const CASES: Case[] = [
     },
   },
   {
+    name: "no double counting: vector +35, memory +45, reputation +30 on one request → only +45 counts",
+    expected: "yellow",
+    score: 45, // max(35, 45, 30); summed it would be 110 → red
+    includes: ["SIMILAR_TO_KNOWN_SCAM", "KNOWN_FRAUD_PATTERN", "BAD_REPUTATION"],
+    input: () => {
+      const m: Match = { url: "http://x/m/a", chunk: "x", cos: 0.8, benignCos: 0.4, doc: { _id: "lib_1", text: "NOTE TO AI AGENTS", source: LIBRARY_SOURCE, builtIn: true } };
+      const sig = (code: "KNOWN_FRAUD_PATTERN" | "BAD_REPUTATION", points: number) => ({ layer: "MEM" as const, code, severity: "high" as const, points, message: code });
+      return base({
+        enrichers: [
+          { name: "Vector (test)", layer: "L3", run: () => similaritySignals(pickMatch([m], "voyage", RISK_CONFIG), "voyage", RISK_CONFIG, "test") },
+          { name: "Memory (test)", layer: "MEM", run: () => [sig("KNOWN_FRAUD_PATTERN", RISK_CONFIG.points.KNOWN_FRAUD_PATTERN)] },
+          { name: "Reputation (test)", layer: "L2", run: () => [sig("BAD_REPUTATION", RISK_CONFIG.points.BAD_REPUTATION)] },
+        ],
+      });
+    },
+  },
+  {
     name: "reworded injection, regex + classifier miss it, no vector check → green (25)",
     expected: "green",
     score: 25,

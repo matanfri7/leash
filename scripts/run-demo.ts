@@ -64,7 +64,9 @@ async function main() {
       .filter((x) => x.points > 0 || x.severity === "critical" || x.layer === "L0")
       .sort((a, b) => Number(b.severity === "critical") - Number(a.severity === "critical") || b.points - a.points);
     const codes = [...new Set(sigs.map((x) => x.code))];
-    const missing = (exp?.must ?? []).filter((m) => !codes.includes(m));
+    // a required signal may carry 0 points when an overlapping one counted instead (no double counting)
+    const present = new Set(r.risk.signals.map((x) => x.code));
+    const missing = (exp?.must ?? []).filter((m) => !present.has(m));
     if (missing.length) extra.push(`missing ${missing.join(", ")}`);
     rows.push({
       n: i + 1,
