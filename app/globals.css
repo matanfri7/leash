@@ -1,21 +1,30 @@
 @import "tailwindcss";
 
 :root {
-  --background: #0a0d12;
-  --foreground: #e8eaed;
-  --leash-accent: #3ddc97;
-  --leash-accent-muted: #1fa971;
-  --leash-warn: #f5a524;
-  --leash-danger: #f04343;
-  --leash-border: #1c2430;
-  --leash-panel: #121820;
-  /* legacy aliases used by older pages during transition */
-  --monk-accent: var(--leash-accent);
-  --monk-accent-muted: var(--leash-accent-muted);
+  --background: #f7f8fb;
+  --foreground: #142653;
+  --leash-navy: #142653;
+  --leash-blue: #1f45e6;
+  --leash-blue-soft: #e8edff;
+  --leash-canvas: #f7f8fb;
+  --leash-card: #ffffff;
+  --leash-border: #e4e8f0;
+  --leash-muted: #6b7385;
+  --leash-ok: #0f9f6e;
+  --leash-warn: #d97706;
+  --leash-danger: #e11d48;
+  --leash-radius: 12px;
+  --leash-radius-sm: 9px;
+  /* legacy aliases */
+  --leash-accent: var(--leash-blue);
+  --leash-accent-muted: var(--leash-navy);
+  --leash-panel: var(--leash-card);
+  --monk-accent: var(--leash-blue);
+  --monk-accent-muted: var(--leash-navy);
   --monk-warn: var(--leash-warn);
   --monk-danger: var(--leash-danger);
   --monk-border: var(--leash-border);
-  --monk-panel: var(--leash-panel);
+  --monk-panel: var(--leash-card);
 }
 
 @theme inline {
@@ -26,7 +35,7 @@
 }
 
 html {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 body {
@@ -38,8 +47,8 @@ body {
 @keyframes row-enter {
   from {
     opacity: 0;
-    transform: translateY(-8px);
-    background-color: rgba(61, 220, 151, 0.1);
+    transform: translateY(-6px);
+    background-color: rgba(31, 69, 230, 0.08);
   }
   to {
     opacity: 1;
@@ -47,30 +56,28 @@ body {
   }
 }
 .row-enter {
-  animation: row-enter 0.55s ease-out;
+  animation: row-enter 0.5s ease-out;
 }
 
 @keyframes flash-red {
   0%,
   100% {
-    background-color: rgba(127, 29, 29, 0.35);
-    border-color: rgba(240, 67, 67, 0.5);
+    background-color: rgba(225, 29, 72, 0.08);
   }
   50% {
-    background-color: rgba(220, 38, 38, 0.65);
-    border-color: rgba(248, 113, 113, 1);
+    background-color: rgba(225, 29, 72, 0.18);
   }
 }
 .flash-red {
-  animation: flash-red 0.9s ease-in-out 5;
+  animation: flash-red 0.9s ease-in-out 4;
 }
 
 @keyframes pulse-ring {
   0% {
-    box-shadow: 0 0 0 0 rgba(240, 67, 67, 0.5);
+    box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.45);
   }
   100% {
-    box-shadow: 0 0 0 10px rgba(240, 67, 67, 0);
+    box-shadow: 0 0 0 10px rgba(225, 29, 72, 0);
   }
 }
 .pulse-ring {
@@ -83,18 +90,32 @@ body {
     opacity: 1;
   }
   50% {
-    opacity: 0.3;
+    opacity: 0.35;
   }
 }
 .live-dot {
   animation: live-dot 1.2s ease-in-out infinite;
 }
 
+@keyframes tick-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.03);
+  }
+}
+.tick-pulse {
+  animation: tick-pulse 0.45s ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .row-enter,
   .flash-red,
   .pulse-ring,
-  .live-dot {
+  .live-dot,
+  .tick-pulse {
     animation: none;
   }
 }

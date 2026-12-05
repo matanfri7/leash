@@ -1,4 +1,4 @@
-/** Payment-agent fleet for orchard map. BE IDs preserved where they exist. */
+/** Department budget agents for the fleet map. */
 
 export type Dept = "Marketing" | "HR" | "Finance" | "Ops";
 
@@ -8,19 +8,20 @@ export type FleetNode = {
   dept: Dept;
   budget: number;
   spent: number;
-  harnessOn: boolean;
+  protected: boolean;
   status: "active" | "frozen" | "idle";
-  kind: "payment" | "channel";
-  x: number; // % of map
+  kind: "payment" | "hub";
+  x: number;
   y: number;
-  beId?: string; // maps to /api agents when present
+  beId?: string;
+  tickRate: number; // $ per tick when live
 };
 
 export const DEPT_COLOR: Record<Dept, string> = {
-  Marketing: "#5B8DEF",
-  HR: "#A78BFA",
-  Finance: "#3DDC97",
-  Ops: "#F5A524",
+  Marketing: "#1f45e6",
+  HR: "#7c3aed",
+  Finance: "#0f9f6e",
+  Ops: "#d97706",
 };
 
 export const INITIAL_FLEET: FleetNode[] = [
@@ -30,83 +31,103 @@ export const INITIAL_FLEET: FleetNode[] = [
     dept: "Finance",
     budget: 0,
     spent: 0,
-    harnessOn: true,
+    protected: true,
     status: "active",
-    kind: "payment",
+    kind: "hub",
     x: 50,
-    y: 18,
+    y: 16,
+    tickRate: 0,
   },
   {
-    id: "procurebot",
+    id: "ads",
     beId: "procurebot",
-    name: "ProcureBot",
-    dept: "Ops",
-    budget: 400,
-    spent: 0,
-    harnessOn: true,
+    name: "Marketing Ads Budget",
+    dept: "Marketing",
+    budget: 12000,
+    spent: 4820,
+    protected: true,
     status: "active",
     kind: "payment",
     x: 22,
-    y: 48,
+    y: 46,
+    tickRate: 18,
   },
   {
-    id: "travelbot",
-    beId: "travelbot",
-    name: "TravelBot",
-    dept: "Marketing",
-    budget: 500,
-    spent: 0,
-    harnessOn: true,
+    id: "hr-seats",
+    beId: "travelbot-2",
+    name: "HR Hiring Seats",
+    dept: "HR",
+    budget: 4500,
+    spent: 1260,
+    protected: true,
+    status: "active",
+    kind: "payment",
+    x: 78,
+    y: 46,
+    tickRate: 7,
+  },
+  {
+    id: "finance-ap",
+    beId: "procurebot",
+    name: "Finance AP Payables",
+    dept: "Finance",
+    budget: 25000,
+    spent: 9100,
+    protected: true,
     status: "active",
     kind: "payment",
     x: 50,
     y: 58,
+    tickRate: 22,
   },
   {
-    id: "travelbot-2",
-    beId: "travelbot-2",
-    name: "TravelBot-2",
-    dept: "HR",
-    budget: 600,
-    spent: 0,
-    harnessOn: true,
-    status: "active",
-    kind: "payment",
-    x: 78,
-    y: 48,
-  },
-  {
-    id: "seat-bot",
-    name: "SeatBot",
-    dept: "HR",
-    budget: 1200,
-    spent: 240,
-    harnessOn: false,
+    id: "ops-travel",
+    beId: "travelbot",
+    name: "Ops Travel Budget",
+    dept: "Ops",
+    budget: 8000,
+    spent: 2340,
+    protected: false,
     status: "idle",
     kind: "payment",
-    x: 68,
+    x: 28,
     y: 78,
+    tickRate: 11,
   },
   {
-    id: "ads-bot",
-    name: "AdsBuyer",
+    id: "mkt-saas",
+    name: "Marketing SaaS Tools",
     dept: "Marketing",
-    budget: 5000,
-    spent: 1820,
-    harnessOn: true,
+    budget: 6000,
+    spent: 2105,
+    protected: true,
     status: "active",
     kind: "payment",
-    x: 32,
+    x: 72,
     y: 78,
+    tickRate: 5,
   },
 ];
+
+export type ConnectorKind =
+  | "claude"
+  | "chatgpt"
+  | "gmail"
+  | "outlook"
+  | "slack"
+  | "stripe"
+  | "netsuite"
+  | "quickbooks"
+  | "ramp"
+  | "notion";
 
 export type UserConnector = {
   id: string;
   name: string;
-  kind: "claude" | "chatgpt" | "email" | "slack" | "erp" | "custom";
+  kind: ConnectorKind;
+  group: "Talk to Leash" | "Money movement" | "Reach people" | "Work OS";
   status: "connected" | "pending" | "off";
-  harnessed: boolean;
+  protected: boolean;
   note: string;
 };
 
@@ -115,40 +136,90 @@ export const USER_CONNECTORS: UserConnector[] = [
     id: "claude",
     name: "Claude",
     kind: "claude",
+    group: "Talk to Leash",
     status: "connected",
-    harnessed: true,
-    note: "Payment tools routed through Leash",
+    protected: true,
+    note: "Agent spend tools go through Leash first",
   },
   {
     id: "chatgpt",
     name: "ChatGPT",
     kind: "chatgpt",
+    group: "Talk to Leash",
     status: "connected",
-    harnessed: true,
-    note: "MCP bridge · spend tools wrapped",
+    protected: true,
+    note: "MCP bridge for payment actions",
   },
   {
-    id: "email",
-    name: "Work email",
-    kind: "email",
+    id: "gmail",
+    name: "Gmail",
+    kind: "gmail",
+    group: "Reach people",
     status: "connected",
-    harnessed: false,
-    note: "Notify on holds & freezes",
+    protected: false,
+    note: "Alert finance when something is held",
+  },
+  {
+    id: "outlook",
+    name: "Outlook",
+    kind: "outlook",
+    group: "Reach people",
+    status: "off",
+    protected: false,
+    note: "Same alerts for Outlook users",
   },
   {
     id: "slack",
     name: "Slack",
     kind: "slack",
+    group: "Reach people",
     status: "pending",
-    harnessed: false,
-    note: "Exception alerts",
+    protected: false,
+    note: "Exception channel for holds & freezes",
+  },
+  {
+    id: "stripe",
+    name: "Stripe",
+    kind: "stripe",
+    group: "Money movement",
+    status: "connected",
+    protected: true,
+    note: "Issuing / charges monitored",
+  },
+  {
+    id: "ramp",
+    name: "Ramp",
+    kind: "ramp",
+    group: "Money movement",
+    status: "off",
+    protected: false,
+    note: "Corporate card spend sync",
   },
   {
     id: "netsuite",
     name: "NetSuite",
-    kind: "erp",
+    kind: "netsuite",
+    group: "Work OS",
     status: "off",
-    harnessed: false,
-    note: "Budget sync",
+    protected: false,
+    note: "Budgets from ERP",
+  },
+  {
+    id: "quickbooks",
+    name: "QuickBooks",
+    kind: "quickbooks",
+    group: "Work OS",
+    status: "off",
+    protected: false,
+    note: "Books stay source of truth",
+  },
+  {
+    id: "notion",
+    name: "Notion",
+    kind: "notion",
+    group: "Work OS",
+    status: "connected",
+    protected: false,
+    note: "Policy docs agents can read",
   },
 ];

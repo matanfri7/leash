@@ -40,7 +40,7 @@ export default function AgentsFleet() {
     <div className="mx-auto w-full max-w-4xl space-y-6 p-6">
       <header>
         <h1 className="text-2xl font-bold tracking-tight">Agents</h1>
-        <p className="mt-1 text-sm text-slate-500">Payment agents under harness. Prefer the Fleet map to drag & toggle.</p>
+        <p className="mt-1 text-sm text-[var(--leash-muted)]">Department budgets Leash protects. Prefer the Home map to drag & toggle.</p>
       </header>
       {error && <p className="text-sm text-amber-300">{error}</p>}
       <div className="grid gap-3 md:grid-cols-2">

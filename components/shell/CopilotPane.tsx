@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useBo } from "./BoContext";
 
 type Msg = { role: "user" | "assistant"; text: string; provider?: string };
@@ -12,13 +12,20 @@ export default function CopilotPane() {
   const [msgs, setMsgs] = useState<Msg[]>([
     {
       role: "assistant",
-      text: "I’m your Leash co-pilot. Select an agent on the map, or ask me to set harnesses up / run a spend test.",
+      text: "Hi — I’m Leash. Click a budget on the map or ask me to protect agents and run a spend test.",
       provider: "demo",
     },
   ]);
-  const endRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
-  if (copilotMode === "hidden") return null;
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+  }, [msgs, busy]);
+
+  useEffect(() => {
+    if (copilotMode !== "hidden") inputRef.current?.focus();
+  }, [copilotMode, selection]);
 
   async function send(text?: string) {
     const message = (text ?? input).trim();
@@ -28,8 +35,11 @@ export default function CopilotPane() {
     setBusy(true);
     try {
       const fleetSummary = fleet
-        .filter((n) => n.id !== "hub")
-        .map((n) => `${n.name}(${n.dept}): harness=${n.harnessOn ? "on" : "off"} budget=${n.budget} spent=${n.spent}`)
+        .filter((n) => n.kind !== "hub")
+        .map(
+          (n) =>
+            `${n.name}: protected=${n.protected} spent=${n.spent}/${n.budget} dept=${n.dept}`,
+        )
         .join("; ");
       const res = await fetch("/api/copilot", {
         method: "POST",
@@ -39,11 +49,7 @@ export default function CopilotPane() {
       const json = (await res.json()) as { text?: string; provider?: string; error?: string };
       setMsgs((m) => [
         ...m,
-        {
-          role: "assistant",
-          text: json.text || json.error || "No reply",
-          provider: json.provider,
-        },
+        { role: "assistant", text: json.text || json.error || "No reply", provider: json.provider },
       ]);
     } catch (e) {
       setMsgs((m) => [
@@ -52,105 +58,137 @@ export default function CopilotPane() {
       ]);
     } finally {
       setBusy(false);
-      queueMicrotask(() => endRef.current?.scrollIntoView({ behavior: "smooth" }));
     }
   }
 
+  if (copilotMode === "hidden") return null;
+
   const watching =
     selection.type === "agent"
-      ? `Watching ${selection.name}`
+      ? selection.name
       : selection.type === "connector"
-        ? `Watching ${selection.name}`
-        : selection.type === "page"
-          ? selection.name
-          : "Ready";
+        ? selection.name
+        : "Ready when you are";
 
-  return (
-    <aside
-      className={`flex h-full min-h-0 flex-col border-l border-[var(--leash-border)] bg-[#0C1016] ${
-        copilotMode === "fullscreen" ? "w-full" : "w-[360px] shrink-0"
+  const panel = (
+    <div
+      className={`flex min-h-0 flex-col bg-white ${
+        copilotMode === "fullscreen"
+          ? "fixed inset-0 z-50"
+          : "h-full w-[380px] shrink-0 border-l border-[var(--leash-border)]"
       }`}
     >
       <header className="flex items-center gap-2 border-b border-[var(--leash-border)] px-4 py-3">
+        <div className="grid h-8 w-8 place-items-center rounded-full bg-[var(--leash-blue-soft)] text-sm">✦</div>
         <div className="min-w-0 flex-1">
-          <div className="text-sm font-semibold text-slate-100">Co-pilot</div>
-          <div className="truncate text-[11px] text-slate-500">{watching}</div>
+          <div className="text-sm font-semibold text-[var(--leash-navy)]">Leash AI</div>
+          <div className="truncate text-[11px] text-[var(--leash-muted)]">{watching}</div>
         </div>
         <button
           type="button"
-          className="rounded px-2 py-1 text-[11px] text-slate-400 hover:bg-slate-800 hover:text-slate-200"
-          onClick={() => setCopilotMode(copilotMode === "fullscreen" ? "docked" : "fullscreen")}
+          className="rounded-[9px] px-2.5 py-1.5 text-xs font-medium text-[var(--leash-navy)] hover:bg-[var(--leash-canvas)]"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setCopilotMode((m) => (m === "fullscreen" ? "docked" : "fullscreen"));
+          }}
         >
           {copilotMode === "fullscreen" ? "Dock" : "Expand"}
         </button>
         <button
           type="button"
-          className="rounded px-2 py-1 text-[11px] text-slate-400 hover:bg-slate-800 hover:text-slate-200"
-          onClick={() => setCopilotMode("hidden")}
+          className="rounded-[9px] px-2.5 py-1.5 text-xs font-medium text-[var(--leash-muted)] hover:bg-[var(--leash-canvas)]"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setCopilotMode("hidden");
+          }}
         >
           Hide
         </button>
       </header>
 
       <div className="flex flex-wrap gap-1.5 border-b border-[var(--leash-border)] px-3 py-2">
-        {[
-          "Set this up for me",
-          "Run a scam test",
-          "Which harnesses are off?",
-        ].map((q) => (
+        {["Protect every budget", "Run a scam test", "What’s unprotected?"].map((q) => (
           <button
             key={q}
             type="button"
             onClick={() => send(q)}
-            className="rounded-full border border-[var(--leash-border)] px-2.5 py-1 text-[11px] text-slate-300 hover:border-emerald-700/50 hover:text-emerald-200"
+            className="rounded-full border border-[var(--leash-border)] bg-white px-2.5 py-1 text-[11px] text-[var(--leash-navy)] hover:border-[var(--leash-blue)] hover:text-[var(--leash-blue)]"
           >
             {q}
           </button>
         ))}
       </div>
 
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
+      <div ref={listRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[var(--leash-canvas)] px-4 py-4">
         {msgs.map((m, i) => (
           <div
             key={i}
-            className={`max-w-[95%] rounded-lg px-3 py-2 text-sm leading-relaxed whitespace-pre-wrap ${
+            className={`max-w-[92%] rounded-[12px] px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap shadow-sm ${
               m.role === "user"
-                ? "ml-auto bg-[#1A2330] text-slate-100"
-                : "bg-[#121820] text-slate-200 ring-1 ring-[var(--leash-border)]"
+                ? "ml-auto bg-[var(--leash-blue)] text-white"
+                : "bg-white text-[var(--leash-navy)] ring-1 ring-[var(--leash-border)]"
             }`}
           >
             {m.text}
             {m.role === "assistant" && m.provider && (
-              <div className="mt-1 font-mono text-[10px] text-slate-600">{m.provider}</div>
+              <div className="mt-1.5 text-[10px] uppercase tracking-wide text-[var(--leash-muted)]">{m.provider}</div>
             )}
           </div>
         ))}
-        <div ref={endRef} />
+        {busy && <div className="text-xs text-[var(--leash-muted)]">Thinking…</div>}
       </div>
 
       <form
-        className="border-t border-[var(--leash-border)] p-3"
+        className="border-t border-[var(--leash-border)] bg-white p-3"
         onSubmit={(e) => {
           e.preventDefault();
-          send();
+          void send();
         }}
       >
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2 rounded-full border border-[var(--leash-border)] bg-[var(--leash-canvas)] px-3 py-2 shadow-sm focus-within:border-[var(--leash-blue)]">
+          <span className="text-[var(--leash-muted)]" aria-hidden>
+            ⌗
+          </span>
           <input
+            ref={inputRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask Leash…"
-            className="min-w-0 flex-1 rounded-lg border border-[var(--leash-border)] bg-[#0A0D12] px-3 py-2 text-sm text-slate-100 outline-none focus:border-emerald-700/60"
+            placeholder="Message Leash…"
+            className="min-w-0 flex-1 bg-transparent text-sm text-[var(--leash-navy)] outline-none placeholder:text-[var(--leash-muted)]"
           />
           <button
             type="submit"
-            disabled={busy}
-            className="rounded-lg bg-[var(--leash-accent)] px-3 py-2 text-sm font-semibold text-[#0A0D12] disabled:opacity-50"
+            disabled={busy || !input.trim()}
+            className="grid h-8 w-8 place-items-center rounded-full bg-[var(--leash-navy)] text-white disabled:opacity-40"
+            aria-label="Send"
           >
-            {busy ? "…" : "Send"}
+            ↑
           </button>
         </div>
       </form>
-    </aside>
+    </div>
+  );
+
+  return panel;
+}
+
+/** Revnu-style floating composer when co-pilot is hidden */
+export function FloatingComposer() {
+  const { copilotMode, setCopilotMode } = useBo();
+  if (copilotMode !== "hidden") return null;
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center px-4">
+      <button
+        type="button"
+        onClick={() => setCopilotMode("docked")}
+        className="pointer-events-auto flex w-full max-w-xl items-center gap-3 rounded-full border border-[var(--leash-border)] bg-white px-4 py-3 text-left shadow-[0_8px_30px_rgba(20,38,83,0.12)]"
+      >
+        <span className="text-[var(--leash-muted)]">✦</span>
+        <span className="flex-1 text-sm text-[var(--leash-muted)]">Message Leash…</span>
+        <span className="grid h-8 w-8 place-items-center rounded-full bg-[var(--leash-navy)] text-white">↑</span>
+      </button>
+    </div>
   );
 }

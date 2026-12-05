@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Agent, Alert, PaymentRequest } from "@/lib/types";
-import { agentLane, agentRole } from "@/lib/demo/monk";
 import { money, ScorePill, SignalList, StatusBadge, timeOf, TrustBar, useAction } from "./ui";
 
 type AgentCard = Omit<Agent, "history"> & {
@@ -63,141 +62,94 @@ export default function Dashboard() {
   const allFrozen = !!feed?.agents.length && feed.agents.every((a) => a.status === "frozen");
 
   return (
-    <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-4 p-4">
-      <header className="flex flex-wrap items-center gap-4 rounded-xl border border-[var(--monk-border)] bg-[var(--monk-panel)]/90 px-5 py-3">
-        <div className="min-w-[180px]">
-          <h1 className="text-lg font-bold leading-tight tracking-tight">Live Ops</h1>
-          <p className="flex items-center gap-1.5 text-xs text-slate-400">
-            <span className={`live-dot h-2 w-2 rounded-full ${offline ? "bg-red-500" : "bg-[var(--monk-accent)]"}`} />
-            {offline ? "offline" : "exception queue · guardrails live"}
+    <div className="mx-auto flex w-full max-w-[1400px] flex-1 flex-col gap-4 p-6">
+      <header className="flex flex-wrap items-center gap-4 rounded-[12px] bg-white px-5 py-3 shadow-sm ring-1 ring-[var(--leash-border)]">
+        <div className="min-w-[160px]">
+          <h1 className="text-lg font-bold text-[var(--leash-navy)]">Live activity</h1>
+          <p className="flex items-center gap-1.5 text-xs text-[var(--leash-muted)]">
+            <span className={`live-dot h-2 w-2 rounded-full ${offline ? "bg-rose-500" : "bg-[var(--leash-ok)]"}`} />
+            {offline ? "offline" : "watching spend"}
           </p>
         </div>
-
-        <div className="flex flex-1 flex-wrap justify-center gap-3">
-          <Stat label="Spend today" value={money(feed?.stats.spendToday ?? 0)} />
-          <Stat label="Approved" value={feed?.stats.approved ?? 0} tone="text-[var(--monk-accent)]" />
-          <Stat label="Held" value={feed?.stats.held ?? 0} tone="text-[var(--monk-warn)]" />
-          <Stat label="Declined" value={feed?.stats.declined ?? 0} tone="text-[var(--monk-danger)]" />
+        <div className="flex flex-1 flex-wrap justify-center gap-2">
+          <Stat label="Today" value={money(feed?.stats.spendToday ?? 0)} />
+          <Stat label="Approved" value={feed?.stats.approved ?? 0} tone="text-[var(--leash-ok)]" />
+          <Stat label="Held" value={feed?.stats.held ?? 0} tone="text-[var(--leash-warn)]" />
+          <Stat label="Blocked" value={feed?.stats.declined ?? 0} tone="text-[var(--leash-danger)]" />
         </div>
-
-        <div className="flex items-center gap-2">
+        <div className="flex gap-2">
           <button
             onClick={() => {
-              if (confirm("Reset and reseed all demo data?")) action.run("reset", "/api/reset");
+              if (confirm("Reset demo data?")) action.run("reset", "/api/reset");
             }}
-            className="rounded-lg border border-[var(--monk-border)] px-3 py-2 text-xs text-slate-300 hover:bg-slate-900"
+            className="rounded-[9px] border border-[var(--leash-border)] px-3 py-2 text-xs font-medium text-[var(--leash-navy)]"
             disabled={action.busy === "reset"}
           >
-            {action.busy === "reset" ? "Resetting…" : "Reset demo"}
+            Reset
           </button>
           <button
             onClick={() => {
-              if (confirm("KILL SWITCH: freeze every payment agent now?")) action.run("kill", "/api/kill-switch");
+              if (confirm("Freeze every payment agent now?")) action.run("kill", "/api/kill-switch");
             }}
             disabled={action.busy === "kill" || allFrozen}
-            className={`rounded-lg bg-[var(--monk-danger)] px-5 py-2.5 text-sm font-black tracking-wider text-white shadow-lg shadow-red-900/40 hover:brightness-110 disabled:opacity-50 ${allFrozen ? "" : "pulse-ring"}`}
+            className={`rounded-[9px] bg-[var(--leash-danger)] px-4 py-2 text-xs font-bold text-white disabled:opacity-50 ${allFrozen ? "" : "pulse-ring"}`}
           >
-            {allFrozen ? "ALL AGENTS FROZEN" : "KILL SWITCH"}
+            {allFrozen ? "All frozen" : "Stop all spending"}
           </button>
         </div>
       </header>
 
       {offline && (
-        <div className="rounded-lg border border-red-900/60 bg-red-950/50 px-4 py-2 text-sm text-red-200">
-          Can&apos;t reach Leash API: {offline}. Start Mongo + seed (
-          <code className="text-red-100">npm run db:local</code>, <code className="text-red-100">npm run seed</code>).
-        </div>
-      )}
-      {action.error && (
-        <div
-          className="cursor-pointer rounded-lg border border-amber-800 bg-amber-950/60 px-4 py-2 text-sm text-amber-200"
-          onClick={action.clearError}
-        >
-          Action failed: {action.error} (click to dismiss)
+        <div className="rounded-[12px] bg-rose-50 px-4 py-2 text-sm text-rose-700 ring-1 ring-rose-200">
+          Can&apos;t reach API: {offline}. Run <code>npm run db:local</code> and <code>npm run seed</code>.
         </div>
       )}
 
-      <div className="grid flex-1 grid-cols-1 gap-4 lg:grid-cols-[300px_minmax(0,1fr)_340px]">
-        <section className="space-y-3">
-          <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-slate-500">Payment agents</h2>
+      <div className="grid flex-1 grid-cols-1 gap-4 lg:grid-cols-[260px_minmax(0,1fr)_300px]">
+        <section className="space-y-2">
+          <h2 className="px-1 text-xs font-semibold uppercase tracking-wide text-[var(--leash-muted)]">Agents</h2>
           {feed?.agents.map((a) => {
             const frozen = a.status === "frozen";
             return (
               <div
                 key={a._id}
-                className={`rounded-xl border p-4 transition-colors ${
-                  frozen
-                    ? "border-red-800/70 bg-red-950/35"
-                    : "border-[var(--monk-border)] bg-[var(--monk-panel)]/80"
-                }`}
+                className={`rounded-[12px] bg-white p-3 shadow-sm ring-1 ${frozen ? "ring-rose-300" : "ring-[var(--leash-border)]"}`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <Link href={`/agents/${a._id}`} className="font-semibold hover:underline">
+                  <Link href={`/agents/${a._id}`} className="font-semibold text-[var(--leash-navy)] hover:underline">
                     {a.name}
                   </Link>
-                  <span
-                    className={`rounded px-2 py-0.5 text-[11px] font-bold ${
-                      frozen ? "bg-red-600 text-white" : "bg-emerald-500/15 text-[var(--monk-accent)]"
-                    }`}
-                  >
+                  <span className={`text-[10px] font-bold ${frozen ? "text-rose-600" : "text-[var(--leash-ok)]"}`}>
                     {frozen ? "FROZEN" : "ACTIVE"}
                   </span>
                 </div>
-                <p className="mt-1 text-[11px] text-slate-500">
-                  {agentRole(a._id)} · {agentLane(a._id)}
-                </p>
-                {frozen && a.frozenReason && (
-                  <p className="mt-2 rounded bg-red-900/50 px-2 py-1 text-xs text-red-200">{a.frozenReason}</p>
-                )}
-                <div className="mt-3">
-                  <div className="mb-1 text-[11px] uppercase tracking-wider text-slate-500">Trust</div>
+                <div className="mt-2">
                   <TrustBar trust={a.trust} />
                 </div>
-                {a.mandates.map((m) => (
-                  <div key={m._id} className="mt-3">
-                    <div className="text-[11px] uppercase tracking-wider text-slate-500">Playbook</div>
-                    <p className="text-sm text-slate-200">{m.task}</p>
-                    <div className="mt-1 flex justify-between text-xs text-slate-400">
-                      <span>
-                        {money(m.spent)} of {money(m.budget)}
-                      </span>
-                      <span className={m.remaining < 0 ? "text-red-300" : "text-slate-300"}>
-                        {money(m.remaining)} left
-                      </span>
-                    </div>
-                    <div className="mt-1 h-1 overflow-hidden rounded bg-slate-800">
-                      <div
-                        className="h-full bg-sky-500 transition-all duration-700"
-                        style={{ width: `${Math.min(100, (m.spent / m.budget) * 100)}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
+                {a.mandates[0] && (
+                  <p className="mt-2 text-xs text-[var(--leash-muted)]">
+                    {money(a.mandates[0].spent)} / {money(a.mandates[0].budget)}
+                  </p>
+                )}
                 <button
                   onClick={() => action.run(`freeze-${a._id}`, `/api/agents/${a._id}/freeze`, { freeze: !frozen })}
-                  disabled={action.busy === `freeze-${a._id}`}
-                  className={`mt-4 w-full rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                    frozen
-                      ? "bg-slate-800 text-slate-200 hover:bg-slate-700"
-                      : "border border-red-900/60 text-red-300 hover:bg-red-950"
-                  }`}
+                  className="mt-2 w-full rounded-[9px] border border-[var(--leash-border)] py-1.5 text-xs font-semibold text-[var(--leash-navy)]"
                 >
-                  {frozen ? "Unfreeze" : "Freeze card"}
+                  {frozen ? "Unfreeze" : "Freeze"}
                 </button>
               </div>
             );
           })}
         </section>
 
-        <section className="min-w-0">
-          <h2 className="mb-3 px-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
-            Live payment requests
+        <section>
+          <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide text-[var(--leash-muted)]">
+            Payment requests
           </h2>
-          <div className="overflow-hidden rounded-xl border border-[var(--monk-border)] bg-[var(--monk-panel)]/80">
+          <div className="overflow-hidden rounded-[12px] bg-white shadow-sm ring-1 ring-[var(--leash-border)]">
             {!feed?.requests.length && (
-              <p className="p-8 text-center text-sm text-slate-500">
-                Quiet queue. Run <code className="text-slate-300">npm run demo:1</code> then{" "}
-                <code className="text-slate-300">demo:2</code> / <code className="text-slate-300">demo:3</code>.
+              <p className="p-8 text-center text-sm text-[var(--leash-muted)]">
+                Quiet. Run <code className="text-[var(--leash-navy)]">npm run demo:1</code>
               </p>
             )}
             {feed?.requests.map((r) => {
@@ -206,71 +158,24 @@ export default function Dashboard() {
               return (
                 <div
                   key={r._id}
-                  className={`border-b border-[var(--monk-border)]/80 last:border-0 ${fresh.has(r._id) ? "row-enter" : ""} ${critical ? "bg-red-950/20" : ""}`}
+                  className={`border-b border-[var(--leash-border)] last:border-0 ${fresh.has(r._id) ? "row-enter" : ""} ${critical ? "bg-rose-50/60" : ""}`}
                 >
                   <button
                     onClick={() => setExpanded(open ? null : r._id)}
-                    className="grid w-full grid-cols-[64px_110px_minmax(0,1fr)_90px_52px_130px] items-center gap-3 px-4 py-3 text-left hover:bg-slate-900/50"
+                    className="grid w-full grid-cols-[56px_100px_minmax(0,1fr)_80px_48px_110px] items-center gap-2 px-3 py-2.5 text-left hover:bg-[var(--leash-canvas)]"
                   >
-                    <span className="font-mono text-xs text-slate-500">{timeOf(r.createdAt)}</span>
-                    <span className="truncate text-sm font-medium">{agentName(r.agentId)}</span>
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm">{r.merchant.name}</span>
-                      <span className="block truncate font-mono text-xs text-slate-500">{r.merchant.domain}</span>
-                    </span>
+                    <span className="font-mono text-[11px] text-[var(--leash-muted)]">{timeOf(r.createdAt)}</span>
+                    <span className="truncate text-sm font-medium text-[var(--leash-navy)]">{agentName(r.agentId)}</span>
+                    <span className="min-w-0 truncate text-sm text-[var(--leash-navy)]">{r.merchant.name}</span>
                     <span className="text-right font-mono text-sm">{money(r.amount)}</span>
                     <ScorePill score={r.risk.score} decision={r.risk.decision} />
-                    <span className="flex flex-col items-end gap-1">
+                    <span className="flex justify-end">
                       <StatusBadge status={r.status} />
-                      {r.charged && <span className="text-[10px] text-[var(--monk-accent)]">charged</span>}
-                      {r.risk.freeze && (
-                        <span className="text-[10px] font-bold text-[var(--monk-danger)]">card frozen</span>
-                      )}
                     </span>
                   </button>
                   {open && (
-                    <div className="space-y-3 border-t border-[var(--monk-border)] bg-[#0a0c0f] px-4 py-4">
-                      <div className="grid gap-3 text-xs text-slate-400 md:grid-cols-2">
-                        <div>
-                          <div className="mb-1 uppercase tracking-wider text-slate-500">Cart</div>
-                          {r.items.map((i, k) => (
-                            <div key={k} className="text-slate-200">
-                              {i.qty} × {i.description} @ {money(i.unitPrice)}{" "}
-                              {i.category && <span className="font-mono text-slate-500">[{i.category}]</span>}
-                            </div>
-                          ))}
-                        </div>
-                        <div>
-                          <div className="mb-1 uppercase tracking-wider text-slate-500">
-                            Agent justification <span className="text-amber-400">(untrusted)</span>
-                          </div>
-                          <p className="italic text-slate-300">“{r.justification}”</p>
-                        </div>
-                        <div>
-                          <div className="mb-1 uppercase tracking-wider text-slate-500">
-                            Pages visited (harness · trusted)
-                          </div>
-                          {r.context.visitedPages.length ? (
-                            r.context.visitedPages.map((p, k) => (
-                              <div key={k} className="truncate font-mono text-slate-300">
-                                {p.domain} <span className="text-slate-600">{p.url}</span>
-                              </div>
-                            ))
-                          ) : (
-                            <span>none</span>
-                          )}
-                        </div>
-                        <div>
-                          <div className="mb-1 uppercase tracking-wider text-slate-500">Decision</div>
-                          <span className="text-slate-200">
-                            score {r.risk.score} · review at ≥ {r.risk.reviewAt ?? "–"} · decline at ≥ 70 · by{" "}
-                            {r.decidedBy ?? "pending"}
-                          </span>
-                          {r.ticketId && (
-                            <div className="mt-1 font-mono text-[var(--monk-accent)]">ticket {r.ticketId}</div>
-                          )}
-                        </div>
-                      </div>
+                    <div className="space-y-2 border-t border-[var(--leash-border)] bg-[var(--leash-canvas)] px-3 py-3">
+                      <p className="text-xs italic text-[var(--leash-muted)]">“{r.justification}”</p>
                       <SignalList signals={r.risk.signals} />
                     </div>
                   )}
@@ -280,104 +185,61 @@ export default function Dashboard() {
           </div>
         </section>
 
-        <section className="space-y-4">
-          <div>
-            <h2 className="mb-3 flex items-center gap-2 px-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Exception queue
-              {pending.length > 0 && (
-                <span className="rounded-full bg-[var(--monk-warn)] px-2 text-[11px] font-bold text-slate-950">
-                  {pending.length}
-                </span>
-              )}
-            </h2>
-            <div className="space-y-3">
-              {!pending.length && (
-                <p className="rounded-xl border border-dashed border-[var(--monk-border)] p-4 text-center text-sm text-slate-500">
-                  Nothing waiting — same pattern as cash-app review.
-                </p>
-              )}
-              {pending.map((r) => (
-                <div
-                  key={r._id}
-                  className={`rounded-xl border border-amber-700/50 bg-amber-950/25 p-4 ${fresh.has(r._id) ? "row-enter" : ""}`}
+        <section className="space-y-3">
+          <h2 className="px-1 text-xs font-semibold uppercase tracking-wide text-[var(--leash-muted)]">
+            Needs you {pending.length > 0 && `(${pending.length})`}
+          </h2>
+          {!pending.length && (
+            <p className="rounded-[12px] border border-dashed border-[var(--leash-border)] bg-white p-4 text-center text-sm text-[var(--leash-muted)]">
+              Nothing waiting
+            </p>
+          )}
+          {pending.map((r) => (
+            <div key={r._id} className="rounded-[12px] bg-amber-50 p-3 ring-1 ring-amber-200">
+              <div className="font-semibold text-[var(--leash-navy)]">{agentName(r.agentId)}</div>
+              <p className="text-sm">
+                {money(r.amount)} · {r.merchant.name}
+              </p>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => action.run(`a-${r._id}`, `/api/requests/${r._id}/decide`, { action: "approve" })}
+                  className="rounded-[9px] bg-[var(--leash-ok)] py-2 text-xs font-bold text-white"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold">{agentName(r.agentId)}</span>
-                    <ScorePill score={r.risk.score} decision={r.risk.decision} />
-                  </div>
-                  <p className="mt-1 text-sm">
-                    {money(r.amount)} at {r.merchant.name}{" "}
-                    <span className="font-mono text-xs text-slate-400">{r.merchant.domain}</span>
-                  </p>
-                  <ul className="mt-2 space-y-0.5 text-xs text-amber-200/90">
-                    {r.risk.signals
-                      .filter((s) => s.points > 0 || s.code === "LAYER_UNAVAILABLE")
-                      .map((s, i) => (
-                        <li key={i}>
-                          • {s.message} {s.points > 0 && <span className="font-mono text-amber-400">(+{s.points})</span>}
-                        </li>
-                      ))}
-                  </ul>
-                  <div className="mt-3 grid grid-cols-2 gap-2">
-                    <button
-                      onClick={() => action.run(`a-${r._id}`, `/api/requests/${r._id}/decide`, { action: "approve" })}
-                      disabled={!!action.busy}
-                      className="rounded-lg bg-[var(--monk-accent-muted)] py-2 text-sm font-bold text-white hover:brightness-110 disabled:opacity-50"
-                    >
-                      Approve
-                    </button>
-                    <button
-                      onClick={() => action.run(`d-${r._id}`, `/api/requests/${r._id}/decide`, { action: "deny" })}
-                      disabled={!!action.busy}
-                      className="rounded-lg bg-slate-800 py-2 text-sm font-bold text-red-300 hover:bg-slate-700 disabled:opacity-50"
-                    >
-                      Deny
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <h2 className="mb-3 px-1 text-xs font-semibold uppercase tracking-wider text-slate-500">Alerts</h2>
-            <div className="space-y-2">
-              {!feed?.alerts.length && (
-                <p className="rounded-xl border border-dashed border-[var(--monk-border)] p-4 text-center text-sm text-slate-500">
-                  All quiet.
-                </p>
-              )}
-              {feed?.alerts.map((a) => (
-                <div
-                  key={a._id}
-                  className={`rounded-lg border px-3 py-2 text-sm ${
-                    a.severity === "critical"
-                      ? `border-red-600/70 bg-red-950/50 text-red-100 ${fresh.has(a._id) ? "flash-red" : ""}`
-                      : a.severity === "high"
-                        ? "border-orange-800/70 bg-orange-950/30 text-orange-100"
-                        : "border-[var(--monk-border)] bg-[var(--monk-panel)] text-slate-300"
-                  }`}
+                  Approve
+                </button>
+                <button
+                  onClick={() => action.run(`d-${r._id}`, `/api/requests/${r._id}/decide`, { action: "deny" })}
+                  className="rounded-[9px] bg-white py-2 text-xs font-bold text-rose-600 ring-1 ring-[var(--leash-border)]"
                 >
-                  <div className="flex items-center gap-2 text-[11px] uppercase tracking-wider opacity-80">
-                    <span className="font-bold">{a.severity}</span>
-                    <span className="font-mono">{timeOf(a.createdAt)}</span>
-                  </div>
-                  <p className="mt-0.5 break-words">{a.message}</p>
-                </div>
-              ))}
+                  Deny
+                </button>
+              </div>
             </div>
-          </div>
+          ))}
+          <h2 className="px-1 pt-2 text-xs font-semibold uppercase tracking-wide text-[var(--leash-muted)]">Alerts</h2>
+          {feed?.alerts.map((a) => (
+            <div
+              key={a._id}
+              className={`rounded-[12px] px-3 py-2 text-sm ring-1 ${
+                a.severity === "critical"
+                  ? `bg-rose-50 text-rose-800 ring-rose-200 ${fresh.has(a._id) ? "flash-red" : ""}`
+                  : "bg-white text-[var(--leash-navy)] ring-[var(--leash-border)]"
+              }`}
+            >
+              {a.message}
+            </div>
+          ))}
         </section>
       </div>
     </div>
   );
 }
 
-function Stat({ label, value, tone = "text-slate-100" }: { label: string; value: string | number; tone?: string }) {
+function Stat({ label, value, tone = "text-[var(--leash-navy)]" }: { label: string; value: string | number; tone?: string }) {
   return (
-    <div className="min-w-24 rounded-lg bg-[#0a0c0f] px-4 py-1.5 text-center ring-1 ring-[var(--monk-border)]">
-      <div className={`font-mono text-xl font-bold ${tone}`}>{value}</div>
-      <div className="text-[10px] uppercase tracking-wider text-slate-500">{label}</div>
+    <div className="min-w-20 rounded-[9px] bg-[var(--leash-canvas)] px-3 py-1.5 text-center">
+      <div className={`font-mono text-lg font-bold ${tone}`}>{value}</div>
+      <div className="text-[10px] uppercase tracking-wide text-[var(--leash-muted)]">{label}</div>
     </div>
   );
 }

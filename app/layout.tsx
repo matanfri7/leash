@@ -14,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Leash — Payment harness",
-  description: "Control plane for AI agents that spend — harnesses, budgets, connectors, live exceptions.",
+  title: "Leash",
+  description: "Protect AI agents that spend — department budgets, connections, live exceptions.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
