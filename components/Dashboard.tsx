@@ -422,7 +422,6 @@ export default function Dashboard() {
               if (!g.agents.length) return null;
               const open = openDept === g.id;
               const spent = g.agents.reduce((s, a) => s + a.spent, 0);
-              const budget = g.agents.reduce((s, a) => s + a.budget, 0);
               const prot = g.agents.filter((a) => a.protected).length;
               return (
                 <div

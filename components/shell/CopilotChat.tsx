@@ -12,7 +12,7 @@ import {
 import { useRouter } from "next/navigation";
 import { useBo } from "./BoContext";
 import { money } from "@/components/ui";
-import { DEPTS, type FleetAgent } from "@/lib/demo/fleet";
+import { DEPTS, companySpend, deptSpend, type FleetAgent } from "@/lib/demo/fleet";
 
 export type CopilotLink = { label: string; href: string };
 export type CopilotResultRow = { label: string; value: string; tone?: "ok" | "warn" | "danger" | "muted" };
@@ -138,7 +138,6 @@ export function CopilotChatProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const {
     selection,
-    fleet,
     agents,
     purchases,
     connectors,
@@ -161,21 +160,22 @@ export function CopilotChatProvider({ children }: { children: ReactNode }) {
   const abortRef = useRef<AbortController | null>(null);
 
   const spendPanel = useCallback((): CopilotPanel => {
-    const total = agents.reduce((s, x) => s + x.spent, 0);
-    const budget = agents.reduce((s, x) => s + x.budget, 0);
+    const company = companySpend(agents);
     const held = purchases.filter((p) => p.status === "held").length;
     const byDept = DEPTS.map((d) => {
-      const list = agents.filter((a) => a.deptId === d.id);
-      const spent = list.reduce((s, a) => s + a.spent, 0);
-      const bud = list.reduce((s, a) => s + a.budget, 0);
-      return { label: d.name, value: `${money(Math.round(spent))} / ${money(bud)}`, tone: "muted" as const };
+      const stats = deptSpend(agents, d.id);
+      return {
+        label: d.name,
+        value: `${money(stats.spent)} / ${money(stats.budget)}`,
+        tone: "muted" as const,
+      };
     }).filter((r) => !r.value.startsWith("$0 /"));
     return {
       title: "Money (live BO)",
       rows: [
         { label: "Spend today", value: money(Math.round(spendToday)), tone: "ok" },
-        { label: "Mandate spent", value: money(Math.round(total)) },
-        { label: "Total budget", value: money(budget) },
+        { label: "Mandate spent", value: money(company.spent) },
+        { label: "Total budget", value: money(company.budget) },
         { label: "Held exceptions", value: String(held), tone: held ? "warn" : "muted" },
         ...byDept,
       ],
@@ -443,10 +443,15 @@ export function CopilotChatProvider({ children }: { children: ReactNode }) {
   );
 
   const boSnapshot = useCallback(() => {
-    const total = agents.reduce((s, x) => s + x.spent, 0);
-    const budget = agents.reduce((s, x) => s + x.budget, 0);
+    const company = companySpend(agents);
     const held = purchases.filter((p) => p.status === "held");
     const unprotected = agents.filter((a) => !a.protected).map((a) => a.name);
+    const byDept = Object.fromEntries(
+      DEPTS.map((d) => {
+        const s = deptSpend(agents, d.id);
+        return [d.id, { spent: s.spent, budget: s.budget, protected: s.protected, total: s.total }];
+      }),
+    );
     const flags = agents.flatMap((a) =>
       a.recentFlags
         .filter((f) => f.severity === "critical" || f.severity === "warn")
@@ -462,9 +467,10 @@ export function CopilotChatProvider({ children }: { children: ReactNode }) {
     );
     return {
       spendToday: Math.round(spendToday),
-      totalSpent: Math.round(total),
-      totalBudget: budget,
-      agentCount: agents.length,
+      totalSpent: company.spent,
+      totalBudget: company.budget,
+      agentCount: company.total,
+      byDept,
       heldExceptions: held.length,
       unprotectedAgents: unprotected,
       connectorsConnected: connectors.filter((c) => c.status === "connected").length,

@@ -13,6 +13,7 @@ import {
   MARKETING_LANES,
   PLATFORM_LABEL,
   agentsInDept,
+  companySpend,
   deptById,
   deptSpend,
   purchasesForAgent,
@@ -42,7 +43,9 @@ export default function AgentOrchard() {
     );
   }
 
-  const open = agents.filter((a) => !a.protected).length;
+  const company = companySpend(agents);
+  // Dept cards must sum to company totals (same deptSpend helper lanes/live scan use)
+  const deptCards = DEPTS.map((d) => ({ dept: d, stats: deptSpend(agents, d.id) }));
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4 p-5">
@@ -55,8 +58,8 @@ export default function AgentOrchard() {
         <div className="flex items-center gap-3 rounded-[12px] bg-white px-4 py-2 shadow-sm ring-1 ring-[var(--leash-border)]">
           <span className="live-dot h-2 w-2 rounded-full bg-[var(--leash-ok)]" />
           <span className="text-sm text-[var(--leash-navy)]">
-            {agents.length - open} protected
-            {open > 0 && <span className="text-[var(--leash-warn)]"> · {open} open</span>}
+            {company.protected} protected
+            {company.open > 0 && <span className="text-[var(--leash-warn)]"> · {company.open} open</span>}
           </span>
         </div>
       </header>
@@ -78,42 +81,46 @@ export default function AgentOrchard() {
         </svg>
 
         <div className="absolute left-1/2 top-[14%] z-10 -translate-x-1/2 -translate-y-1/2">
-          <div className="min-w-[160px] rounded-[12px] bg-white px-4 py-3 text-center shadow-[0_8px_24px_rgba(20,38,83,0.1)] ring-2 ring-[var(--leash-blue)]">
+          <div className="min-w-[180px] rounded-[12px] bg-white px-4 py-3 text-center shadow-[0_8px_24px_rgba(20,38,83,0.1)] ring-2 ring-[var(--leash-blue)]">
             <div className="text-sm font-bold text-[var(--leash-navy)]">{COMPANY.name}</div>
             <div className="text-[11px] text-[var(--leash-blue)]">Company · Leash hub</div>
+            <div className="mt-1.5 font-mono text-[12px] text-[var(--leash-navy)]">
+              {money(company.spent)}
+              <span className="text-[var(--leash-muted)]"> / {money(company.budget)}</span>
+            </div>
+            <div className="mt-0.5 text-[10px] text-[var(--leash-muted)]">
+              {company.protected}/{company.total} protected
+            </div>
           </div>
         </div>
 
-        {DEPTS.map((d) => {
-          const stats = deptSpend(agents, d.id);
-          return (
-            <button
-              key={d.id}
-              type="button"
-              className="absolute z-10 -translate-x-1/2 -translate-y-1/2 text-left transition-transform hover:scale-[1.03]"
-              style={{ left: `${d.x}%`, top: `${d.y}%` }}
-              onClick={() => {
-                setMapView({ level: "dept", deptId: d.id });
-                select({ type: "dept", id: d.id, name: d.name });
-              }}
-            >
-              <div className="min-w-[168px] rounded-[12px] bg-white px-3 py-2.5 shadow-[0_8px_24px_rgba(20,38,83,0.08)] ring-1 ring-[var(--leash-border)]">
-                <div className="flex items-center gap-2">
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: d.color }} />
-                  <span className="text-sm font-semibold text-[var(--leash-navy)]">{d.name}</span>
-                </div>
-                <div className="mt-1 text-[10px] text-[var(--leash-muted)]">{d.blurb}</div>
-                <div className="mt-1.5 font-mono text-[12px] text-[var(--leash-navy)]">
-                  <span className="tick-pulse inline-block">{money(stats.spent)}</span>
-                  <span className="text-[var(--leash-muted)]"> / {money(stats.budget)}</span>
-                </div>
-                <div className="mt-1 text-[10px] font-medium text-[var(--leash-blue)]">
-                  {stats.protected}/{stats.total} protected · Enter →
-                </div>
+        {deptCards.map(({ dept: d, stats }) => (
+          <button
+            key={d.id}
+            type="button"
+            className="absolute z-10 -translate-x-1/2 -translate-y-1/2 text-left transition-transform hover:scale-[1.03]"
+            style={{ left: `${d.x}%`, top: `${d.y}%` }}
+            onClick={() => {
+              setMapView({ level: "dept", deptId: d.id });
+              select({ type: "dept", id: d.id, name: d.name });
+            }}
+          >
+            <div className="min-w-[168px] rounded-[12px] bg-white px-3 py-2.5 shadow-[0_8px_24px_rgba(20,38,83,0.08)] ring-1 ring-[var(--leash-border)]">
+              <div className="flex items-center gap-2">
+                <span className="h-2.5 w-2.5 rounded-full" style={{ background: d.color }} />
+                <span className="text-sm font-semibold text-[var(--leash-navy)]">{d.name}</span>
               </div>
-            </button>
-          );
-        })}
+              <div className="mt-1 text-[10px] text-[var(--leash-muted)]">{d.blurb}</div>
+              <div className="mt-1.5 font-mono text-[12px] text-[var(--leash-navy)]">
+                <span className="tick-pulse inline-block">{money(stats.spent)}</span>
+                <span className="text-[var(--leash-muted)]"> / {money(stats.budget)}</span>
+              </div>
+              <div className="mt-1 text-[10px] font-medium text-[var(--leash-blue)]">
+                {stats.protected}/{stats.total} protected · Enter →
+              </div>
+            </div>
+          </button>
+        ))}
       </div>
 
       <PurchaseStrip purchases={purchases.slice(0, 6)} agents={agents} />
@@ -182,7 +189,7 @@ function DeptView({
         <div className="min-w-0 flex-1">
           <h1 className="text-xl font-bold tracking-tight text-[var(--leash-navy)]">{dept.name}</h1>
           <p className="text-xs text-[var(--leash-muted)]">
-            Game board · each agent lives in a lane · {money(Math.round(stats.spent))} / {money(stats.budget)}
+            Game board · each agent lives in a lane · {money(stats.spent)} / {money(stats.budget)}
           </p>
         </div>
         <button

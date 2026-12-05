@@ -1117,12 +1117,33 @@ export function agentsInDept(agents: FleetAgent[], deptId: DeptId) {
   return agents.filter((a) => a.deptId === deptId);
 }
 
+/** Agent wallet budget: prefer live `budget`, fall back to protection settings. */
+export function agentBudget(a: FleetAgent) {
+  return a.budget || a.settings?.budget || 0;
+}
+
+/** Single source of truth for dept cards, lanes, Budgets, and live scan. */
 export function deptSpend(agents: FleetAgent[], deptId: DeptId) {
   const list = agentsInDept(agents, deptId);
+  const spent = list.reduce((s, a) => s + a.spent, 0);
+  const budget = list.reduce((s, a) => s + agentBudget(a), 0);
   return {
-    spent: list.reduce((s, a) => s + a.spent, 0),
-    budget: list.reduce((s, a) => s + a.budget, 0),
+    spent: Math.round(spent),
+    budget: Math.round(budget),
     protected: list.filter((a) => a.protected).length,
     total: list.length,
+  };
+}
+
+/** Company-wide totals = sum of every dept (same math as hub cards). */
+export function companySpend(agents: FleetAgent[]) {
+  const spent = agents.reduce((s, a) => s + a.spent, 0);
+  const budget = agents.reduce((s, a) => s + agentBudget(a), 0);
+  return {
+    spent: Math.round(spent),
+    budget: Math.round(budget),
+    protected: agents.filter((a) => a.protected).length,
+    total: agents.length,
+    open: agents.filter((a) => !a.protected).length,
   };
 }

@@ -143,16 +143,26 @@ type BoContextValue = {
 
 const BoContext = createContext<BoContextValue | null>(null);
 
-const MERCHANTS = [
-  "meta.com/ads",
-  "linkedin.com/campaign",
-  "ads.google.com",
-  "aws.amazon.com",
-  "bill.com",
-  "expedia.com",
-  "greenhouse.io",
-  "hubspot.com",
-];
+/** Merchants must match the agent's spend channel so Live activity reflects fleet reality. */
+const MERCHANTS_BY_CHANNEL: Record<ChannelKind, string[]> = {
+  "meta-ads": ["meta.com/ads", "facebook.com/business"],
+  "instagram-ads": ["instagram.com/ads", "fb.me/boost"],
+  "linkedin-ads": ["linkedin.com/campaign"],
+  "google-ads": ["ads.google.com"],
+  hubspot: ["hubspot.com"],
+  greenhouse: ["greenhouse.io"],
+  workday: ["workday.com"],
+  billcom: ["bill.com", "acme-supplies.biz"],
+  concur: ["concur.com", "uber.com"],
+  expedia: ["expedia.com", "united.com"],
+  aws: ["aws.amazon.com"],
+  "notion-saas": ["notion.so", "figma.com"],
+};
+
+function merchantFor(channel: ChannelKind) {
+  const list = MERCHANTS_BY_CHANNEL[channel] ?? ["vendor.example"];
+  return list[Math.floor(Math.random() * list.length)]!;
+}
 
 const DEPT_ORDER: DeptId[] = ["marketing", "finance", "hr", "it", "ops"];
 
@@ -279,7 +289,7 @@ export function BoProvider({ children }: { children: ReactNode }) {
           const row: Purchase = {
             id: `p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             agentId: agent.id,
-            merchant: MERCHANTS[Math.floor(Math.random() * MERCHANTS.length)]!,
+            merchant: merchantFor(agent.channel),
             amount,
             status,
             at: Date.now(),
