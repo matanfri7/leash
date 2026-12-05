@@ -1,5 +1,6 @@
 import { cardProvider } from "./cards/provider";
 import { cols, newId, type Collections } from "./db";
+import { dashboardStats } from "./analytics";
 import { fleetMemoryEnricher } from "./fleet-memory";
 import { reputationEnricher } from "./reputation";
 import { similarScamEnricher } from "./scam-pages";
@@ -432,16 +433,9 @@ export async function createMandate(raw: unknown) {
 
 // ---------- dashboard feed ----------
 
-function startOfToday() {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  return d;
-}
-
 export async function getFeed() {
   const c = await cols();
-  const today = startOfToday();
-  const [requests, agents, mandates, alerts, todays] = await Promise.all([
+  const [requests, agents, mandates, alerts, stats] = await Promise.all([
     c.requests
       .find({}, { projection: { "context.visitedPages.text": 0, "context.visitedPages.html": 0, "context.reasoningTrace": 0 } })
       .sort({ createdAt: -1 })
@@ -450,17 +444,8 @@ export async function getFeed() {
     c.agents.find({}, { projection: { history: 0 } }).sort({ _id: 1 }).toArray(),
     c.mandates.find({ expiresAt: { $gt: new Date() } }).toArray(),
     c.alerts.find({}).sort({ createdAt: -1 }).limit(30).toArray(),
-    c.requests
-      .find({ createdAt: { $gte: today } }, { projection: { "risk.color": 1, amount: 1, charged: 1 } })
-      .toArray(),
+    dashboardStats(c), // MongoDB aggregation pipelines
   ]);
-
-  const stats = {
-    spendToday: todays.filter((r) => r.charged).reduce((s, r) => s + r.amount, 0),
-    green: todays.filter((r) => r.risk.color === "green").length,
-    yellow: todays.filter((r) => r.risk.color === "yellow").length,
-    red: todays.filter((r) => r.risk.color === "red").length,
-  };
 
   const agentCards = (agents as Omit<Agent, "history">[]).map((a) => {
     const ms = mandates.filter((m) => m.agentId === a._id);

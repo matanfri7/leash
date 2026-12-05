@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import type { DashboardStats } from "@/lib/analytics";
 import type { Agent, Alert, PaymentRequest } from "@/lib/types";
 import { CartTable } from "./CartTable";
 import { CheckMerchant } from "./CheckMerchant";
@@ -16,7 +17,7 @@ export interface Feed {
   requests: PaymentRequest[];
   agents: AgentCard[];
   alerts: Alert[];
-  stats: { spendToday: number; green: number; yellow: number; red: number };
+  stats: DashboardStats;
 }
 
 export default function Dashboard() {
@@ -149,6 +150,48 @@ export default function Dashboard() {
           </button>
         </div>
       </header>
+
+      {feed && (feed.stats.spendPerAgent.length > 0 || feed.stats.topRiskyMerchants.length > 0) && (
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="rounded-xl border border-slate-800 bg-slate-950/70 px-4 py-3">
+            <div className="mb-2 flex items-center gap-2 text-[11px] uppercase tracking-wider text-slate-500">
+              Spend per agent today <span className="normal-case tracking-normal text-slate-600">· $group + $lookup</span>
+            </div>
+            {feed.stats.spendPerAgent.map((a) => {
+              const max = Math.max(1, ...feed.stats.spendPerAgent.map((x) => x.spend));
+              return (
+                <div key={a.agentId} className="flex items-center gap-2 text-xs">
+                  <span className="w-24 truncate text-slate-300">{a.name}</span>
+                  <div className="h-2 flex-1 overflow-hidden rounded bg-slate-800">
+                    <div className="h-full bg-sky-500" style={{ width: `${(a.spend / max) * 100}%` }} />
+                  </div>
+                  <span className="w-16 text-right font-mono text-slate-200">{money(a.spend)}</span>
+                  <span className="w-14 text-right text-slate-500">
+                    {a.requests} req{a.red ? <span className="text-red-400"> · {a.red}🔴</span> : null}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          <div className="rounded-xl border border-slate-800 bg-slate-950/70 px-4 py-3">
+            <div className="mb-2 flex items-center gap-2 text-[11px] uppercase tracking-wider text-slate-500">
+              Top risky merchants (7 days) <span className="normal-case tracking-normal text-slate-600">· $group + $sort</span>
+            </div>
+            {!feed.stats.topRiskyMerchants.length && <p className="text-xs text-slate-500">None.</p>}
+            {feed.stats.topRiskyMerchants.map((m) => (
+              <div key={m.domain} className="flex items-center gap-2 text-xs">
+                <span className="flex-1 truncate font-mono text-slate-300">{m.domain}</span>
+                <span className="text-slate-500">{m.requests} req · {m.agents} agent{m.agents === 1 ? "" : "s"}</span>
+                <span className="w-16 text-right font-mono">
+                  {m.red > 0 && <span className="text-red-400">{m.red}🔴 </span>}
+                  {m.yellow > 0 && <span className="text-amber-400">{m.yellow}🟡</span>}
+                </span>
+                <span className="w-14 text-right font-mono text-slate-400">avg {m.avgScore}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {offline && (
         <div className="rounded-lg border border-red-800 bg-red-950/60 px-4 py-2 text-sm text-red-200">
