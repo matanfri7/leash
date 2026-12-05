@@ -35,7 +35,7 @@ export default function ConnectModal() {
           <div className="min-w-0 flex-1">
             <h2 className="text-lg font-bold text-[var(--leash-navy)]">Connect {connectModal.name}</h2>
             <p className="mt-1 text-sm text-[var(--leash-muted)]">
-              Demo OAuth — Leash never stores your password. In production this opens {connectModal.name}&apos;s
+              Demo OAuth. Leash never stores your password. In production this opens {connectModal.name}&apos;s
               consent screen.
             </p>
           </div>

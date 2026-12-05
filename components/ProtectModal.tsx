@@ -84,14 +84,14 @@ export default function ProtectModal() {
           </button>
         </div>
         <p className="mt-4 rounded-[12px] bg-rose-50 px-3 py-2 text-sm text-rose-800 ring-1 ring-rose-200">
-          Without protection, this agent <strong>cannot spend</strong> through Leash — and you lose live flags on{" "}
+          Without protection, this agent <strong>cannot spend</strong> through Leash, and you lose live flags on{" "}
           {money(agent.spent)} / {money(agent.budget)}.
         </p>
         {agent.recentFlags.length > 0 && (
           <ul className="mt-3 space-y-1.5">
             {agent.recentFlags.map((f) => (
               <li key={f.id} className="rounded-[9px] bg-[var(--leash-canvas)] px-2.5 py-1.5 text-xs">
-                <span className="font-medium">{f.at}</span> — {f.label}
+                <span className="font-medium">{f.at}</span>: {f.label}
               </li>
             ))}
           </ul>
@@ -254,7 +254,7 @@ function SettingsEditor({
             <ul className="space-y-1.5">
               {flags.map((f) => (
                 <li key={f.id} className="rounded-[9px] bg-amber-50 px-2.5 py-1.5 text-xs text-amber-950">
-                  {f.at} — {f.label}
+                  {f.at}: {f.label}
                 </li>
               ))}
             </ul>

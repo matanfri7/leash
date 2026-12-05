@@ -56,7 +56,7 @@ export default function ManageModal() {
                 <div className="text-xs text-[var(--leash-muted)]">
                   {c.protected
                     ? "Spend through this connector must clear Leash first"
-                    : "Not protected — agents can bypass Leash on this rail"}
+                    : "Not protected. Agents can bypass Leash on this rail"}
                 </div>
               </div>
               <button

@@ -1,8 +1,52 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useBo } from "./BoContext";
-import { useCopilotChat } from "./CopilotChat";
+import { useCopilotChat, type CopilotPanel } from "./CopilotChat";
+
+function ResultsPanel({ panel }: { panel: CopilotPanel }) {
+  return (
+    <div className="mt-2 overflow-hidden rounded-[10px] border border-[var(--leash-border)] bg-[var(--leash-canvas)]">
+      <div className="border-b border-[var(--leash-border)] px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--leash-muted)]">
+        {panel.title}
+      </div>
+      <ul className="divide-y divide-[var(--leash-border)]">
+        {panel.rows.map((r, i) => (
+          <li key={i} className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs">
+            <span className="text-[var(--leash-muted)]">{r.label}</span>
+            <span
+              className={`font-mono font-semibold ${
+                r.tone === "ok"
+                  ? "text-[var(--leash-ok)]"
+                  : r.tone === "warn"
+                    ? "text-[var(--leash-warn)]"
+                    : r.tone === "danger"
+                      ? "text-[var(--leash-danger)]"
+                      : "text-[var(--leash-navy)]"
+              }`}
+            >
+              {r.value}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {panel.links.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 border-t border-[var(--leash-border)] px-2.5 py-2">
+          {panel.links.map((l) => (
+            <Link
+              key={l.href + l.label}
+              href={l.href}
+              className="rounded-full border border-[var(--leash-border)] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[var(--leash-blue)] hover:border-[var(--leash-blue)]"
+            >
+              {l.label} →
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function CopilotPane() {
   const { selection, copilotMode, setCopilotMode } = useBo();
@@ -54,7 +98,7 @@ export default function CopilotPane() {
       </header>
 
       <div className="flex flex-wrap gap-1.5 border-b border-[var(--leash-border)] px-3 py-2">
-        {["Total spend", "Protect all", "Show all agents", "What’s unprotected?"].map((q) => (
+        {["Overall spend", "Protect all", "Show all agents", "What’s unprotected?"].map((q) => (
           <button
             key={q}
             type="button"
@@ -76,13 +120,14 @@ export default function CopilotPane() {
         {msgs.map((m, i) => (
           <div
             key={i}
-            className={`max-w-[92%] rounded-[12px] px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap shadow-sm ${
+            className={`max-w-[92%] rounded-[12px] px-3.5 py-2.5 text-sm leading-relaxed shadow-sm ${
               m.role === "user"
                 ? "ml-auto bg-[var(--leash-blue)] text-white"
                 : "bg-white text-[var(--leash-navy)] ring-1 ring-[var(--leash-border)]"
             }`}
           >
-            {m.text}
+            <div className="whitespace-pre-wrap">{m.text}</div>
+            {m.role === "assistant" && m.panel && <ResultsPanel panel={m.panel} />}
             {m.role === "assistant" && m.provider && (
               <div className="mt-1.5 text-[10px] uppercase tracking-wide text-[var(--leash-muted)]">{m.provider}</div>
             )}

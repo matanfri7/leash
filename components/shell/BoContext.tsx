@@ -33,7 +33,7 @@ export type ProtectModalState =
 type BoContextValue = {
   agents: FleetAgent[];
   setAgents: React.Dispatch<React.SetStateAction<FleetAgent[]>>;
-  /** Alias for agents — legacy callers */
+  /** Alias for agents; legacy callers */
   fleet: FleetAgent[];
   setFleet: React.Dispatch<React.SetStateAction<FleetAgent[]>>;
   purchases: Purchase[];
@@ -51,7 +51,7 @@ type BoContextValue = {
   confirmProtectChange: (agentId: string, next: boolean) => void;
   updateSettings: (agentId: string, settings: ProtectionSettings) => void;
   updateAgentProtection: (agentId: string, settings: ProtectionSettings, enableProtect: boolean) => void;
-  /** Immediate toggle — prefer openProtectModal for UI */
+  /** Immediate toggle; prefer openProtectModal for UI */
   toggleProtected: (id: string) => void;
   connectModal: UserConnector | null;
   openConnect: (c: UserConnector) => void;
@@ -63,6 +63,8 @@ type BoContextValue = {
   connectProtectId: string | null;
   openConnectProtect: (id: string) => void;
   closeConnectProtect: () => void;
+  /** Resolve a held demo purchase (Approve / Deny in Needs you) */
+  resolvePurchase: (id: string, next: "approved" | "declined") => void;
 };
 
 const BoContext = createContext<BoContextValue | null>(null);
@@ -203,6 +205,10 @@ export function BoProvider({ children }: { children: ReactNode }) {
   }, []);
   const closeConnectProtect = useCallback(() => setConnectProtectId(null), []);
 
+  const resolvePurchase = useCallback((id: string, next: "approved" | "declined") => {
+    setPurchases((prev) => prev.map((p) => (p.id === id ? { ...p, status: next } : p)));
+  }, []);
+
   const value = useMemo(
     () => ({
       agents,
@@ -235,6 +241,7 @@ export function BoProvider({ children }: { children: ReactNode }) {
       connectProtectId,
       openConnectProtect,
       closeConnectProtect,
+      resolvePurchase,
     }),
     [
       agents,
@@ -261,6 +268,7 @@ export function BoProvider({ children }: { children: ReactNode }) {
       connectProtectId,
       openConnectProtect,
       closeConnectProtect,
+      resolvePurchase,
     ],
   );
 

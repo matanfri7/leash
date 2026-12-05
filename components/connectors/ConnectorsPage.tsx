@@ -13,8 +13,8 @@ const GROUPS: ConnectorGroup[] = [
 ];
 
 const GROUP_BLURB: Record<ConnectorGroup, string> = {
-  "Agent platforms": "Claude, ChatGPT, Grok — company agents that buy. Leash is the central gate.",
-  "Ad platforms": "Meta, Instagram, Google, LinkedIn — campaign pull into Leash spend lanes.",
+  "Agent platforms": "Claude, ChatGPT, Grok: company agents that buy. Leash is the central gate.",
+  "Ad platforms": "Meta, Instagram, Google, LinkedIn: campaign pull into Leash spend lanes.",
   "Alert rails": "Where humans hear about holds, freezes, and critical flags.",
   "Money rails": "Where approved spend actually clears.",
   "Work systems": "Budgets, vendors, and policy docs agents may read.",
@@ -29,7 +29,7 @@ export default function ConnectorsPage() {
       <header>
         <h1 className="text-3xl font-bold tracking-tight text-[var(--leash-navy)]">What your agent can see</h1>
         <p className="mt-1 text-sm text-[var(--leash-muted)]">
-          Central monitor for every AI agent that spends — {connected} of {connectors.length} connected
+          Central monitor for every AI agent that spends. {connected} of {connectors.length} connected
         </p>
       </header>
 

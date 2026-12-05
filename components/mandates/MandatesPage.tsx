@@ -288,7 +288,7 @@ function AgentBudgetDetail({
           <ul className="mt-2 space-y-1.5">
             {agent.recentFlags.map((f) => (
               <li key={f.id} className="rounded-[9px] bg-[var(--leash-canvas)] px-2.5 py-1.5 text-xs">
-                <span className="font-medium">{f.at}</span> — {f.label}
+                <span className="font-medium">{f.at}</span>: {f.label}
               </li>
             ))}
           </ul>

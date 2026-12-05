@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Leash",
-  description: "Protect AI agents that spend — department budgets, connections, live exceptions.",
+  description: "Protect AI agents that spend: department budgets, connections, live exceptions.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

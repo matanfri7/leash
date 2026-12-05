@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Agent, Alert, PaymentRequest } from "@/lib/types";
 import { money, ScorePill, SignalList, StatusBadge, timeOf, TrustBar, useAction } from "./ui";
@@ -19,7 +18,7 @@ interface Feed {
 }
 
 export default function Dashboard() {
-  const { agents: fleet, purchases, openProtectModal } = useBo();
+  const { agents: fleet, purchases, openProtectModal, resolvePurchase, select } = useBo();
   const [feed, setFeed] = useState<Feed | null>(null);
   const [offline, setOffline] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -60,7 +59,7 @@ export default function Dashboard() {
     };
   }, []);
 
-  // Demo registry overlay — always tick from fleet/purchases so Live activity isn't stuck at $0
+  // Demo registry overlay: always tick from fleet/purchases so Live activity isn't stuck at $0
   const live = useMemo(() => {
     const spendToday = fleet.reduce((s, a) => s + a.spent, 0);
     const approved = purchases.filter((p) => p.status === "approved").length;
@@ -209,7 +208,7 @@ export default function Dashboard() {
 
       {offline && (
         <div className="rounded-[12px] bg-amber-50 px-4 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
-          API offline ({offline}) — showing live demo registry instead.
+          API offline ({offline}). Showing live demo registry instead.
         </div>
       )}
 
@@ -319,49 +318,83 @@ export default function Dashboard() {
                   );
                 })}
             {!live.requests.length && !feed?.requests.length && (
-              <p className="p-8 text-center text-sm text-[var(--leash-muted)]">Quiet — waiting for spend ticks…</p>
+              <p className="p-8 text-center text-sm text-[var(--leash-muted)]">Quiet. Waiting for spend ticks…</p>
             )}
           </div>
         </section>
 
         <section className="space-y-3">
-          <h2 className="px-1 text-xs font-semibold uppercase tracking-wide text-[var(--leash-muted)]">
-            Needs you {(showApiFeed ? apiPending : pending).length > 0 && `(${(showApiFeed ? apiPending : pending).length})`}
-          </h2>
-          {!(showApiFeed ? apiPending : pending).length && (
-            <p className="rounded-[12px] border border-dashed border-[var(--leash-border)] bg-white p-4 text-center text-sm text-[var(--leash-muted)]">
-              Nothing waiting
+          <div className="px-1">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--leash-muted)]">
+              Needs you{" "}
+              {(showApiFeed ? apiPending : pending).length > 0 &&
+                `(${(showApiFeed ? apiPending : pending).length})`}
+            </h2>
+            <p className="mt-0.5 text-[11px] text-[var(--leash-muted)]">
+              Held exceptions waiting for Approve or Deny
             </p>
+          </div>
+          {!(showApiFeed ? apiPending : pending).length && (
+            <div className="rounded-[12px] border border-dashed border-[var(--leash-border)] bg-white p-4 text-sm text-[var(--leash-muted)]">
+              <p className="font-medium text-[var(--leash-navy)]">No held exceptions</p>
+              <p className="mt-1 text-xs leading-relaxed">
+                When Leash holds a payment for human review, it shows up here. Approve to let the
+                charge clear, or Deny to block it. Click the agent name to open Protect settings.
+              </p>
+            </div>
           )}
           {(showApiFeed ? apiPending : pending).map((r) => {
             const name =
               "agentName" in r
                 ? (r as { agentName: string }).agentName
                 : (feed?.agents.find((a) => a._id === r.agentId)?.name ?? r.agentId);
+            const fleetAgent = fleet.find((a) => a.id === r.agentId || a.beId === r.agentId);
             return (
               <div key={r._id} className="rounded-[12px] bg-amber-50 p-3 ring-1 ring-amber-200">
-                <div className="font-semibold text-[var(--leash-navy)]">{name}</div>
-                <p className="text-sm">
-                  {money(r.amount)} · {r.merchant.name}
-                </p>
-                {showApiFeed ? (
-                  <div className="mt-2 grid grid-cols-2 gap-2">
-                    <button
-                      onClick={() => action.run(`a-${r._id}`, `/api/requests/${r._id}/decide`, { action: "approve" })}
-                      className="rounded-[9px] bg-[var(--leash-ok)] py-2 text-xs font-bold text-white"
-                    >
-                      Approve
-                    </button>
-                    <button
-                      onClick={() => action.run(`d-${r._id}`, `/api/requests/${r._id}/decide`, { action: "deny" })}
-                      className="rounded-[9px] bg-white py-2 text-xs font-bold text-rose-600 ring-1 ring-[var(--leash-border)]"
-                    >
-                      Deny
-                    </button>
-                  </div>
-                ) : (
-                  <p className="mt-2 text-[11px] text-[var(--leash-muted)]">Held by demo registry — open Protect settings to adjust.</p>
-                )}
+                <button
+                  type="button"
+                  className="w-full text-left"
+                  onClick={() => {
+                    if (fleetAgent) {
+                      select({ type: "agent", id: fleetAgent.id, name: fleetAgent.name });
+                      openProtectModal(fleetAgent.id, fleetAgent.protected ? "settings" : "protect");
+                    }
+                  }}
+                >
+                  <div className="font-semibold text-[var(--leash-navy)] hover:underline">{name}</div>
+                  <p className="text-sm">
+                    {money(r.amount)} · {r.merchant.name}
+                  </p>
+                  <p className="mt-1 text-[11px] text-amber-800">Held for review. Click to edit Protect settings.</p>
+                </button>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (showApiFeed) {
+                        action.run(`a-${r._id}`, `/api/requests/${r._id}/decide`, { action: "approve" });
+                      } else {
+                        resolvePurchase(r._id, "approved");
+                      }
+                    }}
+                    className="rounded-[9px] bg-[var(--leash-ok)] py-2 text-xs font-bold text-white"
+                  >
+                    Approve
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (showApiFeed) {
+                        action.run(`d-${r._id}`, `/api/requests/${r._id}/decide`, { action: "deny" });
+                      } else {
+                        resolvePurchase(r._id, "declined");
+                      }
+                    }}
+                    className="rounded-[9px] bg-white py-2 text-xs font-bold text-rose-600 ring-1 ring-[var(--leash-border)]"
+                  >
+                    Deny
+                  </button>
+                </div>
               </div>
             );
           })}

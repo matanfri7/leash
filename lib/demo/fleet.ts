@@ -66,7 +66,7 @@ export type FleetAgent = {
   recentFlags: SpendFlag[];
 };
 
-/** @deprecated prefer FleetAgent — kept for gradual migrate */
+/** @deprecated prefer FleetAgent; kept for gradual migrate */
 export type FleetNode = FleetAgent & { dept: string; kind: "payment" | "hub" };
 
 export type Purchase = {
@@ -80,7 +80,7 @@ export type Purchase = {
 
 export const COMPANY = {
   name: "Acme Commerce",
-  tagline: "AI agents that buy — Leash decides if they can",
+  tagline: "AI agents that buy. Leash decides if they can",
 };
 
 export const DEPTS: DeptInfo[] = [
@@ -131,7 +131,7 @@ export const DEPT_COLOR: Record<DeptId, string> = Object.fromEntries(
 ) as Record<DeptId, string>;
 
 function endInDays(days: number) {
-  const d = new Date(Date.UTC(2026, 2, 31)); // fixed demo end — stable for SSR
+  const d = new Date(Date.UTC(2026, 2, 31)); // fixed demo end, stable for SSR
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 }
@@ -319,7 +319,7 @@ export const INITIAL_AGENTS: FleetAgent[] = [
     settings: defaultSettings(8000, 2000, 700),
     recentFlags: [
       { id: "f8", at: "Wed", label: "Hotel outside policy city", severity: "warn" },
-      { id: "f9", at: "Today 07:55", label: "Unprotected — spend rail refused card", severity: "critical" },
+      { id: "f9", at: "Today 07:55", label: "Unprotected: spend rail refused card", severity: "critical" },
     ],
   },
   {
@@ -356,7 +356,7 @@ export const INITIAL_AGENTS: FleetAgent[] = [
   },
 ];
 
-/** Hub-style nodes for legacy map code — company view uses DEPTS instead. */
+/** Hub-style nodes for legacy map code; company view uses DEPTS instead. */
 export const INITIAL_FLEET: FleetNode[] = INITIAL_AGENTS.map((a) => ({
   ...a,
   dept: DEPTS.find((d) => d.id === a.deptId)?.name ?? a.deptId,
@@ -377,7 +377,7 @@ function P(
   return { id, agentId, merchant, amount, status, at: SEED_T0 - agoMs };
 }
 
-/** Seed spend per agent — also powers Agent Detail when Mongo requests are empty. */
+/** Seed spend per agent; also powers Agent Detail when Mongo requests are empty. */
 export const SEED_PURCHASES: Purchase[] = [
   // Marketing / Meta → Detail beId procurebot
   P("p1", "meta-buyer", "meta.com/ads", 420, "approved", 40_000),
@@ -482,7 +482,7 @@ export const USER_CONNECTORS: UserConnector[] = [
     status: "connected",
     protected: true,
     note: "Company Claude agents ask Leash before they buy",
-    useCase: "Central monitor for Anthropic-hosted spend agents — Meta Ads Buyer, AP Clerk, AWS Cost Agent.",
+    useCase: "Central monitor for Anthropic-hosted spend agents: Meta Ads Buyer, AP Clerk, AWS Cost Agent.",
   },
   {
     id: "chatgpt",
@@ -512,7 +512,7 @@ export const USER_CONNECTORS: UserConnector[] = [
     status: "connected",
     protected: true,
     note: "Pull Facebook / Meta campaigns into Leash",
-    useCase: "Campaign spend from Meta Ads Buyer — pacing, CPC spikes, and invoice domains flagged here.",
+    useCase: "Campaign spend from Meta Ads Buyer: pacing, CPC spikes, and invoice domains flagged here.",
   },
   {
     id: "instagram-ads",
@@ -532,7 +532,7 @@ export const USER_CONNECTORS: UserConnector[] = [
     status: "connected",
     protected: true,
     note: "Search & Performance Max pull",
-    useCase: "Google Ads Scout campaigns — unprotected attempts blocked at the money rail.",
+    useCase: "Google Ads Scout campaigns: unprotected attempts blocked at the money rail.",
   },
   {
     id: "linkedin-ads",
@@ -552,7 +552,7 @@ export const USER_CONNECTORS: UserConnector[] = [
     status: "connected",
     protected: true,
     note: "Email finance when Leash holds or freezes spend",
-    useCase: "Alert rail — CFO gets holds, freezes, and critical flags without living in the BO.",
+    useCase: "Alert rail: CFO gets holds, freezes, and critical flags without living in the BO.",
   },
   {
     id: "slack",
@@ -562,7 +562,7 @@ export const USER_CONNECTORS: UserConnector[] = [
     status: "connected",
     protected: true,
     note: "#leash-exceptions for real-time holds",
-    useCase: "Alert rail — ops channel for approve/deny without leaving Slack.",
+    useCase: "Alert rail: ops channel for approve/deny without leaving Slack.",
   },
   {
     id: "outlook",
@@ -572,7 +572,7 @@ export const USER_CONNECTORS: UserConnector[] = [
     status: "connected",
     protected: true,
     note: "Same alerts for Outlook shops",
-    useCase: "Alert rail — mirror holds into corporate Outlook inboxes.",
+    useCase: "Alert rail: mirror holds into corporate Outlook inboxes.",
   },
   {
     id: "stripe",
@@ -582,7 +582,7 @@ export const USER_CONNECTORS: UserConnector[] = [
     status: "connected",
     protected: true,
     note: "Issuing / charges only after Leash says yes",
-    useCase: "Money rail — single-use, merchant-locked cards minted only on Approve.",
+    useCase: "Money rail: single-use, merchant-locked cards minted only on Approve.",
   },
   {
     id: "ramp",
@@ -592,7 +592,7 @@ export const USER_CONNECTORS: UserConnector[] = [
     status: "connected",
     protected: true,
     note: "Corporate card spend syncs into Leash",
-    useCase: "Money rail — Ramp cards stay inventory; Leash decides which agent charges land.",
+    useCase: "Money rail: Ramp cards stay inventory; Leash decides which agent charges land.",
   },
   {
     id: "netsuite",
@@ -622,7 +622,7 @@ export const USER_CONNECTORS: UserConnector[] = [
     status: "connected",
     protected: true,
     note: "Policy docs agents may read",
-    useCase: "Travel & vendor policy pages Leash attaches as evidence — not agent self-report.",
+    useCase: "Travel & vendor policy pages Leash attaches as evidence, not agent self-report.",
   },
 ];
 
