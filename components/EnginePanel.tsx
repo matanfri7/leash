@@ -27,7 +27,7 @@ export default function EnginePanel() {
   const [runs, setRuns] = useState<Run[]>([]);
   const [live, setLive] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     let stop = false;
@@ -99,7 +99,7 @@ export default function EnginePanel() {
           onClick={() => setOpen((o) => !o)}
           className="text-[11px] font-medium text-[var(--leash-muted)] hover:text-[var(--leash-navy)]"
         >
-          {open ? "Hide demo agents" : "Demo agents"}
+          {open ? "Hide demo agents" : "Show demo agents"}
         </button>
       </div>
 
