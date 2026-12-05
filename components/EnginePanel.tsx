@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import RunDemoButton from "@/components/RunDemoButton";
 import { useBo } from "@/components/shell/BoContext";
 
 type Scenario = { key: string; title: string; agentId: string; task: string; budget: number };
@@ -90,10 +91,13 @@ export default function EnginePanel() {
             Frozen: {frozen.map((a) => a.name).join(", ")}
           </span>
         )}
+        <div className="ml-auto">
+          <RunDemoButton compact />
+        </div>
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
-          className="ml-auto text-[11px] font-medium text-[var(--leash-muted)] hover:text-[var(--leash-navy)]"
+          className="text-[11px] font-medium text-[var(--leash-muted)] hover:text-[var(--leash-navy)]"
         >
           {open ? "Hide demo agents" : "Demo agents"}
         </button>

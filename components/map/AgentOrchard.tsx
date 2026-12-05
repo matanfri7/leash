@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { ChannelLogo } from "@/components/brand/ChannelLogos";
 import FleetAgentCard from "@/components/fleet/FleetAgentCard";
+import RunDemoButton from "@/components/RunDemoButton";
 import AddAgentModal from "@/components/shell/AddAgentModal";
 import { useBo } from "@/components/shell/BoContext";
 import {
@@ -53,12 +54,15 @@ export default function AgentOrchard() {
           <h1 className="text-3xl font-bold tracking-tight text-[var(--leash-navy)]">Who can spend today?</h1>
           <p className="mt-1 text-sm text-[var(--leash-muted)]">{COMPANY.tagline} · click a department</p>
         </div>
+        <div className="flex items-center gap-3">
+        <RunDemoButton />
         <div className="flex items-center gap-3 rounded-[12px] bg-white px-4 py-2 shadow-sm ring-1 ring-[var(--leash-border)]">
           <span className="live-dot h-2 w-2 rounded-full bg-[var(--leash-ok)]" />
           <span className="text-sm text-[var(--leash-navy)]">
             {company.protected} protected
             {company.open > 0 && <span className="text-[var(--leash-warn)]"> · {company.open} open</span>}
           </span>
+        </div>
         </div>
       </header>
 
