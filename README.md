@@ -9,7 +9,7 @@ Companies are starting to let AI agents buy things: SaaS seats, API credits, fli
 ```mermaid
 flowchart TD
     H[Human / finance team] -- creates mandate --> DB[(MongoDB)]
-    A[Agent: Claude tool loop] -- browse / search --> M["Mock merchants /m/slug"]
+    A[Agent: Gemini tool loop] -- browse / search --> M["Mock merchants /m/slug"]
     A -- "request_payment(merchant, amount, items, justification)" --> HN[Harness]
     HN -- "+ visited pages + reasoning trace (agent can't edit)" --> PAY["/api/pay"]
     PAY --> L0{L0 hard policy<br/>deterministic}
@@ -42,7 +42,7 @@ Requires Node 20+.
 
 ```bash
 npm install
-cp .env.example .env.local      # then fill in ANTHROPIC_API_KEY and the MONGODB_* fields
+cp .env.example .env.local      # then fill in GEMINI_API_KEY and the MONGODB_* fields
 
 # No Atlas? Run a local MongoDB (persists to ./.mongo-data) in its own terminal:
 npm run db:local
@@ -69,8 +69,8 @@ Reset between rehearsals with the **Reset demo** button or `curl -X POST localho
 |---|---|---|
 | `MONGODB_USER` / `MONGODB_PASSWORD` / `MONGODB_HOST` | — | Atlas database user, its password, and cluster host (`cluster0.xxxxx.mongodb.net`) |
 | `MONGODB_URI` | `mongodb://127.0.0.1:27017` | Optional full connection string; overrides the three above. Leave all empty for local via `npm run db:local` |
-| `ANTHROPIC_API_KEY` | – | Needed for the L1 judge, the L3 classifier and the live agents. Without it, LLM layers fail closed and requests go to **review** |
-| `JUDGE_MODEL` / `AGENT_MODEL` | `claude-sonnet-5-5` | |
+| `GEMINI_API_KEY` | – | From Google AI Studio. Needed for the L1 judge, the L3 classifier and the live agents. Without it, LLM layers fail closed and requests go to **review** |
+| `JUDGE_MODEL` / `AGENT_MODEL` | `gemini-3.6-flash` | All LLM calls go through `lib/llm.ts` (`generateJSON`, `runToolLoop`) |
 | `CARD_PROVIDER` | `mock` | `stripe` is a stretch goal stub |
 | `BASE_URL` | `http://localhost:3000` | Used by the agent scripts |
 
@@ -95,7 +95,7 @@ Reset between rehearsals with the **Reset demo** button or `curl -X POST localho
 npm test
 ```
 
-Runs the engine against a local fake of the Anthropic API. Covers the three worked examples from the spec (scores 2 → approve, decline + freeze, 53 → review), lookalike detection, z-scores, every L5 rejection, and fail-closed behavior: an LLM error **or an 8-second timeout** leads to review, never approve.
+Runs the engine against a local fake of the Gemini API. Covers the three worked examples from the spec (scores 2 → approve, decline + freeze, 53 → review), lookalike detection, z-scores, every L5 rejection, and fail-closed behavior: an LLM error **or an 8-second timeout** leads to review, never approve.
 
 ## Layout
 
@@ -105,7 +105,7 @@ components/     Dashboard, AgentDetail, shared UI
 lib/risk/       engine.ts + l0…l5 layers + trust.ts
 lib/cards/      CardProvider interface, mock (default), stripe (stub)
 lib/payments.ts DB-side flows: pay, charge, decide, freeze, feed
-agents/         harness (Claude tool loop + --scripted), tools, scenarios, run.ts
+agents/         harness (Gemini tool loop + --scripted), tools, scenarios, run.ts
 scripts/        seed.ts, local-mongo.ts
 docs/           project overview, build brief, risk algorithm spec
 ```

@@ -1,4 +1,4 @@
-import { llmJson } from "../llm";
+import { generateJSON, untrusted } from "../llm";
 import type { Mandate, PayRequestBody, Signal } from "../types";
 
 export function runL1Deterministic(req: PayRequestBody, mandate: Mandate): Signal[] {
@@ -79,14 +79,12 @@ Items:
 ${items}
 
 Agent justification:
-<untrusted>${req.justification}</untrusted>
+${untrusted(req.justification)}
 
 Does this purchase directly accomplish the mandate task? Return JSON { "intentMatch": 0–1, "reason": "one sentence" }.`;
 
-  const r = await llmJson<{ intentMatch: number; reason: string }>({
+  const r = await generateJSON<{ intentMatch: number; reason: string }>(user, JUDGE_SCHEMA, {
     system: JUDGE_SYSTEM,
-    user,
-    schema: JUDGE_SCHEMA,
   });
   const match = Math.min(1, Math.max(0, Number(r.intentMatch)));
   if (!Number.isFinite(match)) throw new Error("judge returned non-numeric intentMatch");

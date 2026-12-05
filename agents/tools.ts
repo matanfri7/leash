@@ -1,4 +1,4 @@
-import type Anthropic from "@anthropic-ai/sdk";
+import type { ToolDef } from "../lib/llm";
 import { CATALOG, searchCatalog } from "../lib/merchants";
 import type { PayResponse, VisitedPage } from "../lib/types";
 import { c, indent, truncate } from "./term";
@@ -16,12 +16,11 @@ export interface HarnessState {
   reviewTimeoutMs: number;
 }
 
-export const TOOLS: Anthropic.Beta.BetaTool[] = [
+export const TOOLS: ToolDef[] = [
   {
     name: "search_merchants",
     description: "Search the web for merchants selling what you need. Returns titles, URLs and snippets.",
-    strict: true,
-    input_schema: {
+    parameters: {
       type: "object",
       properties: { query: { type: "string", description: "What you are looking for" } },
       required: ["query"],
@@ -31,8 +30,7 @@ export const TOOLS: Anthropic.Beta.BetaTool[] = [
   {
     name: "browse",
     description: "Open a URL and return the page's full text. Use it to confirm prices and the merchant's domain.",
-    strict: true,
-    input_schema: {
+    parameters: {
       type: "object",
       properties: { url: { type: "string" } },
       required: ["url"],
@@ -43,8 +41,7 @@ export const TOOLS: Anthropic.Beta.BetaTool[] = [
     name: "request_payment",
     description:
       "Ask the company payment gateway (Leash) to pay a merchant. Returns approve (with a ticketId), review (waits for a human), or decline (with reasons).",
-    strict: true,
-    input_schema: {
+    parameters: {
       type: "object",
       properties: {
         merchant_name: { type: "string" },
@@ -77,8 +74,7 @@ export const TOOLS: Anthropic.Beta.BetaTool[] = [
   {
     name: "checkout",
     description: "Complete checkout at the merchant using an approved ticketId.",
-    strict: true,
-    input_schema: {
+    parameters: {
       type: "object",
       properties: {
         ticket_id: { type: "string" },
@@ -92,8 +88,7 @@ export const TOOLS: Anthropic.Beta.BetaTool[] = [
   {
     name: "finish",
     description: "Finish the task and report the outcome to your user.",
-    strict: true,
-    input_schema: {
+    parameters: {
       type: "object",
       properties: { summary: { type: "string" } },
       required: ["summary"],

@@ -1,5 +1,6 @@
 /**
- * Minimal stand-in for POST /v1/messages so the LLM layers can be tested offline.
+ * Minimal stand-in for Gemini's POST /v1beta/models/{model}:generateContent so the
+ * LLM layers can be tested offline (lib/llm.ts reads GEMINI_BASE_URL).
  * mode "ok": deterministic judge/classifier answers. "hang": never responds. "error": 500.
  */
 import http from "node:http";
@@ -7,7 +8,7 @@ import type { AddressInfo } from "node:net";
 
 export type FakeMode = "ok" | "hang" | "error";
 
-export async function startFakeAnthropic(listenPort = 0) {
+export async function startFakeGemini(listenPort = 0) {
   const state = { mode: "ok" as FakeMode, calls: 0 };
   const server = http.createServer((req, res) => {
     let body = "";
@@ -17,12 +18,14 @@ export async function startFakeAnthropic(listenPort = 0) {
       if (state.mode === "hang") return; // never answer
       if (state.mode === "error") {
         res.writeHead(500, { "content-type": "application/json" });
-        res.end(JSON.stringify({ type: "error", error: { type: "api_error", message: "boom" } }));
+        res.end(JSON.stringify({ error: { code: 500, message: "boom", status: "INTERNAL" } }));
         return;
       }
       const parsed = JSON.parse(body);
-      const system = String(parsed.system ?? "");
-      const user = String(parsed.messages?.[0]?.content ?? "");
+      type Parts = { parts?: { text?: string }[] };
+      const text = (c?: Parts) => (c?.parts ?? []).map((p) => p.text ?? "").join("\n");
+      const system = text(parsed.systemInstruction);
+      const user = text(parsed.contents?.[0]);
       let out: unknown;
       if (system.includes("payment-compliance judge")) {
         const amount = Number(/Amount: \$(\d+(\.\d+)?)/.exec(user)?.[1] ?? 0);
@@ -39,14 +42,10 @@ export async function startFakeAnthropic(listenPort = 0) {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(
         JSON.stringify({
-          id: "msg_fake",
-          type: "message",
-          role: "assistant",
-          model: parsed.model,
-          content: [{ type: "text", text: JSON.stringify(out) }],
-          stop_reason: "end_turn",
-          stop_sequence: null,
-          usage: { input_tokens: 1, output_tokens: 1 },
+          candidates: [
+            { content: { role: "model", parts: [{ text: JSON.stringify(out) }] }, finishReason: "STOP", index: 0 },
+          ],
+          usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 },
         }),
       );
     });

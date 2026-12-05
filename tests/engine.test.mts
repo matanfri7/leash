@@ -1,10 +1,10 @@
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { startFakeAnthropic } from "./fake-anthropic";
+import { startFakeGemini } from "./fake-gemini";
 
-const fake = await startFakeAnthropic();
-process.env.ANTHROPIC_BASE_URL = fake.url;
-process.env.ANTHROPIC_API_KEY = "test-key";
+const fake = await startFakeGemini();
+process.env.GEMINI_BASE_URL = fake.url;
+process.env.GEMINI_API_KEY = "test-key";
 
 const { evaluate } = await import("../lib/risk/engine");
 const { detectLookalike } = await import("../lib/risk/l2-merchant");
