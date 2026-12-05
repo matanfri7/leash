@@ -30,6 +30,9 @@ function ShellChrome({
 
   if (pathname.startsWith("/m/")) return <>{children}</>;
 
+  // Live + hub stay one-viewport (no page scroll). Connections/Budgets/History may scroll.
+  const lockViewport = pathname === "/" || pathname.startsWith("/ops");
+
   return (
     <div className="flex h-screen min-h-0 flex-1 overflow-hidden bg-[var(--leash-canvas)]">
       <aside className="flex h-full w-[220px] shrink-0 flex-col border-r border-[var(--leash-border)] bg-white px-3 py-4">
@@ -68,7 +71,13 @@ function ShellChrome({
 
       <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
         {copilotMode !== "fullscreen" && (
-          <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{children}</main>
+          <main
+            className={`flex min-h-0 min-w-0 flex-1 flex-col ${
+              lockViewport ? "overflow-hidden" : "overflow-y-auto overscroll-contain"
+            }`}
+          >
+            {children}
+          </main>
         )}
         {/* Revnu: FloatingComposer = pill + sheet; CopilotPane = maximized only */}
         <FloatingComposer />
