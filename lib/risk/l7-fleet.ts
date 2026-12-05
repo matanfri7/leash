@@ -22,6 +22,18 @@ const money = (n: number) => `$${n.toLocaleString("en-US")}`;
 const agentName = (fleet: FleetContext, id: string) => fleet.agents.find((a) => a._id === id)?.name ?? id;
 const link = (fleet: FleetContext, r: FleetRequest) => ({ label: `${agentName(fleet, r.agentId)} ${money(r.amount)}`, href: `/requests/${r._id}` });
 
+/** 7-day vs 30-day average daily spend from an agent's history (null if too little history). */
+export function spendDrift(history: Agent["history"], now: Date, cfg: RiskConfig) {
+  const DAY = 1440 * MIN;
+  const within = (days: number) => history.filter((h) => now.getTime() - new Date(h.at).getTime() <= days * DAY);
+  const longItems = within(cfg.l7.driftLongDays);
+  if (longItems.length < cfg.l7.driftMinLongSamples) return null;
+  const shortAvg = within(cfg.l7.driftShortDays).reduce((s, h) => s + h.amount, 0) / cfg.l7.driftShortDays;
+  const longAvg = longItems.reduce((s, h) => s + h.amount, 0) / cfg.l7.driftLongDays;
+  const ratio = longAvg > 0 ? shortAvg / longAvg : 0;
+  return { shortAvg, longAvg, ratio, drifting: longAvg > 0 && shortAvg >= cfg.l7.driftRatio * longAvg };
+}
+
 export function runL7(
   req: PayRequestBody,
   agent: Agent,
@@ -103,13 +115,10 @@ export function runL7(
   }
 
   // SPEND_DRIFT (actual charged spend from the agent's history)
-  const DAY = 1440 * MIN;
-  const within = (days: number) => agent.history.filter((h) => ago(fleet, h.at) <= days * DAY);
-  const longItems = within(cfg.l7.driftLongDays);
-  if (longItems.length >= cfg.l7.driftMinLongSamples) {
-    const shortAvg = within(cfg.l7.driftShortDays).reduce((s, h) => s + h.amount, 0) / cfg.l7.driftShortDays;
-    const longAvg = longItems.reduce((s, h) => s + h.amount, 0) / cfg.l7.driftLongDays;
-    if (longAvg > 0 && shortAvg >= cfg.l7.driftRatio * longAvg) {
+  const d = spendDrift(agent.history, fleet.now, cfg);
+  if (d) {
+    const { shortAvg, longAvg } = d;
+    if (d.drifting) {
       out.push({
         layer: "L7",
         code: "SPEND_DRIFT",

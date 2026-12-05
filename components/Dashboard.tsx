@@ -7,6 +7,7 @@ import type { Agent, Alert, PaymentRequest } from "@/lib/types";
 import { CartTable } from "./CartTable";
 import { CheckMerchant } from "./CheckMerchant";
 import { FleetMemoryPanel } from "./FleetMemoryPanel";
+import { FleetView } from "./FleetView";
 import { COLOR_DOT, money, ReputationBar, ScorePill, SignalList, StatusBadge, timeOf, useAction, yellowAt } from "./ui";
 
 type AgentCard = Omit<Agent, "history"> & {
@@ -27,6 +28,7 @@ export default function Dashboard() {
   const seen = useRef<Set<string> | null>(null);
   const [tick, setTick] = useState(0);
   const [transport, setTransport] = useState("connecting…");
+  const [tab, setTab] = useState<"live" | "fleet">("live");
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const action = useAction();
 
@@ -151,7 +153,26 @@ export default function Dashboard() {
         </div>
       </header>
 
-      {feed && (feed.stats.spendPerAgent.length > 0 || feed.stats.topRiskyMerchants.length > 0) && (
+      <nav className="flex gap-1 px-1">
+        {(
+          [
+            ["live", "Live"],
+            ["fleet", "Fleet view"],
+          ] as const
+        ).map(([k, label]) => (
+          <button
+            key={k}
+            onClick={() => setTab(k)}
+            className={`rounded-lg px-4 py-1.5 text-sm font-semibold ${tab === k ? "bg-slate-800 text-white" : "text-slate-400 hover:bg-slate-900"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      {tab === "fleet" && <FleetView tick={Math.floor(tick / 2)} />}
+
+      {tab === "live" && feed && (feed.stats.spendPerAgent.length > 0 || feed.stats.topRiskyMerchants.length > 0) && (
         <div className="grid gap-3 md:grid-cols-2">
           <div className="rounded-xl border border-slate-800 bg-slate-950/70 px-4 py-3">
             <div className="mb-2 flex items-center gap-2 text-[11px] uppercase tracking-wider text-slate-500">
@@ -207,7 +228,7 @@ export default function Dashboard() {
         </div>
       )}
 
-      <div className="grid flex-1 grid-cols-1 gap-4 lg:grid-cols-[300px_minmax(0,1fr)_340px]">
+      <div className={`grid flex-1 grid-cols-1 gap-4 lg:grid-cols-[300px_minmax(0,1fr)_340px] ${tab === "live" ? "" : "hidden"}`}>
         {/* ---------- agents ---------- */}
         <section className="space-y-3">
           <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-slate-400">Agents</h2>

@@ -64,7 +64,7 @@ Updated as each item lands (one commit per item).
 | 24 | COORDINATED_TARGETING + quarantine | DONE | `runL7()`: 3+ distinct agents at one merchant within 60 min while it is unknown (not in the registry) or flagged (red / human-flagged / already quarantined) → +40. `processPayment()` upserts `merchant_status` {status: "quarantined"} and raises an alert; shown in the Fleet view (#27). Tested live with 3 agents |
 | 25 | DEPARTMENT_BUDGET | DONE | Seeded `departments` (IT & Software, Travel & Events, Operations, each with a monthly budget and spend already booked this month); agents have `departmentId`. `runL7()`: booked spend + charged requests this month + this request > budget → +30 |
 | 26 | SPEND_DRIFT | DONE | `runL7()`: from the agent's charged history, 7-day average daily spend ≥ 2× the 30-day average (needs ≥ 3 purchases in 30 days) → +20 |
-| 27 | Fleet view panel | TODO | |
+| 27 | Fleet view panel | DONE | Dashboard "Fleet view" tab (`components/FleetView.tsx`, `GET /api/fleet`, `fleetView()` in `lib/analytics.ts`): spend per agent (with 7d/30d drift ratio), per department vs budget (`$lookup` agents), per merchant (`$lookup` merchant_status), QUARANTINED merchant banners, SPEND DRIFT warnings |
 
 ## F. Governance
 
