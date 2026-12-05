@@ -9,7 +9,8 @@ import {
   type UserConnector,
 } from "@/lib/demo/fleet";
 
-const KEY = "leash-bo-demo-v1";
+/** Bump when demo seed agents/lanes change so refresh picks up new INITIAL_AGENTS. */
+const KEY = "leash-bo-demo-v2";
 
 export type BoPersisted = {
   agents: FleetAgent[];

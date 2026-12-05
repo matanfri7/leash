@@ -11,6 +11,7 @@ import {
   COMPANY,
   DEPTS,
   MARKETING_LANES,
+  PLATFORM_LABEL,
   agentsInDept,
   deptById,
   deptSpend,
@@ -219,54 +220,54 @@ function DeptView({
                     {lane.label}
                   </span>
                 </div>
-                <div className="flex min-h-0 flex-1 flex-col justify-start gap-2 overflow-y-auto p-2">
+                <div className="flex min-h-0 flex-1 flex-col justify-start gap-1.5 overflow-hidden p-1.5">
                   {laneAgents.map((a, i) => {
                     const selected = focusId === a.id;
                     const pct = a.budget ? Math.min(100, Math.round((a.spent / a.budget) * 100)) : 0;
                     return (
                       <div
                         key={a.id}
-                        className={`agent-drift shrink-0 rounded-[12px] bg-white p-2.5 shadow-sm ring-1 transition-shadow ${
+                        className={`agent-drift shrink-0 rounded-[10px] bg-white px-2 py-1.5 shadow-sm ring-1 transition-shadow ${
                           selected ? "ring-2 ring-[var(--leash-blue)]" : "ring-[var(--leash-border)]"
                         }`}
                         style={{ animationDelay: `${i * 0.2}s` }}
                       >
                         <button
                           type="button"
-                          className="flex w-full flex-col items-start gap-1.5 text-left"
+                          className="flex w-full flex-col items-start gap-1 text-left"
                           onClick={() => {
                             setFocusId(a.id);
                             onSelectAgent(a);
                           }}
                         >
-                          <div className="flex w-full items-center gap-2">
-                            <ChannelLogo kind={a.channel} size={28} />
+                          <div className="flex w-full items-center gap-1.5">
+                            <ChannelLogo kind={a.channel} size={20} />
                             <div className="min-w-0 flex-1">
-                              <div className="truncate text-[12px] font-semibold text-[var(--leash-navy)]">
+                              <div className="truncate text-[11px] font-semibold leading-tight text-[var(--leash-navy)]">
                                 {a.name}
                               </div>
                               <div className="flex items-center gap-1 text-[9px] text-[var(--leash-muted)]">
-                                <ServiceLogo kind={a.platform} size={12} />
-                                {a.platform}
+                                <ServiceLogo kind={a.platform} size={10} />
+                                {PLATFORM_LABEL[a.platform]}
                               </div>
                             </div>
                           </div>
-                          <div className="w-full font-mono text-[11px] text-[var(--leash-navy)]">
+                          <div className="w-full font-mono text-[10px] leading-tight text-[var(--leash-navy)]">
                             <span className="tick-pulse inline-block">{money(Math.round(a.spent))}</span>
                             <span className="text-[var(--leash-muted)]"> / {money(a.budget)}</span>
                           </div>
-                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--leash-border)]/50">
+                          <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--leash-border)]/50">
                             <div
                               className="h-full rounded-full bg-[var(--leash-blue)] transition-[width] duration-500"
                               style={{ width: `${pct}%` }}
                             />
                           </div>
                         </button>
-                        <div className="mt-2 flex gap-1.5">
+                        <div className="mt-1 flex gap-1">
                           <button
                             type="button"
                             onClick={() => onProtect(a)}
-                            className={`flex-1 rounded-[8px] px-2 py-1.5 text-[10px] font-bold ${
+                            className={`flex-1 rounded-[7px] px-1.5 py-1 text-[9px] font-bold ${
                               a.protected
                                 ? "bg-[var(--leash-blue)] text-white"
                                 : "bg-white text-[var(--leash-muted)] ring-1 ring-[var(--leash-border)]"
@@ -276,7 +277,7 @@ function DeptView({
                           </button>
                           <Link
                             href={`/agents/${a.id}`}
-                            className="rounded-[8px] bg-[var(--leash-navy)] px-2.5 py-1.5 text-[10px] font-semibold text-white"
+                            className="rounded-[7px] bg-[var(--leash-navy)] px-2 py-1 text-[9px] font-semibold text-white"
                           >
                             Detail
                           </Link>
