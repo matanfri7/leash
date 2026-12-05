@@ -34,10 +34,19 @@ function holdReason(id: string, merchant: string): string {
   return HOLD_REASONS[h % HOLD_REASONS.length]!;
 }
 
+type ConfirmDecide = {
+  id: string;
+  intent: "approved" | "declined";
+  amount: number;
+  merchant: string;
+  agentName: string;
+};
+
 export default function Dashboard() {
   const { agents: fleet, purchases, openProtectModal, resolvePurchase, select, spendToday } = useBo();
   const [groupBy, setGroupBy] = useState<GroupBy>("dept");
   const [openDept, setOpenDept] = useState<string | null>("marketing");
+  const [decideConfirm, setDecideConfirm] = useState<ConfirmDecide | null>(null);
   const action = useAction();
 
   /** Unified Needs you queue: held payments + critical/warn signals, critical first */
@@ -54,6 +63,11 @@ export default function Dashboard() {
           happened: string;
           why: string;
           doNext: string;
+          overBudget: number;
+          overReview: number;
+          remaining: number;
+          reviewLimit: number;
+          budget: number;
         }
       | {
           kind: "signal";
@@ -71,8 +85,15 @@ export default function Dashboard() {
       .filter((p) => p.status === "held")
       .map((p) => {
         const agent = fleet.find((a) => a.id === p.agentId);
+        const budget = agent?.budget ?? 0;
+        const spent = agent?.spent ?? 0;
+        const remaining = Math.max(0, budget - spent);
+        const reviewLimit = agent?.settings.requireReviewAbove ?? 0;
+        const overBudget = Math.max(0, Math.round(p.amount - remaining));
+        const overReview = Math.max(0, Math.round(p.amount - reviewLimit));
         const critical =
           p.amount >= 500 ||
+          overBudget > 0 ||
           /lookalike|\.ru|giftcard/i.test(p.merchant) ||
           !!agent?.recentFlags.some((f) => f.severity === "critical");
         const reason = holdReason(p.id, p.merchant);
@@ -87,6 +108,11 @@ export default function Dashboard() {
           happened: `${agent?.name ?? "An agent"} tried to spend ${money(p.amount)} at ${p.merchant}.`,
           why: `${reason}. Until you decide, the charge stays on hold.`,
           doNext: "Approve to let it clear, or Deny to block it.",
+          overBudget,
+          overReview,
+          remaining: Math.round(remaining),
+          reviewLimit,
+          budget,
         };
       });
 
@@ -230,18 +256,68 @@ export default function Dashboard() {
                       </div>
                       <p className="mt-2 text-sm font-semibold text-[var(--leash-navy)]">{item.happened}</p>
                       <p className="mt-1 text-xs leading-relaxed text-[var(--leash-muted)]">{item.why}</p>
+
+                      <div className="mt-3 space-y-1.5 rounded-[10px] bg-[var(--leash-canvas)] px-3 py-2.5 text-xs">
+                        <div className="flex justify-between gap-2">
+                          <span className="text-[var(--leash-muted)]">Mandate remaining</span>
+                          <span className="font-mono font-semibold text-[var(--leash-navy)]">
+                            {money(item.remaining)} of {money(item.budget)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between gap-2">
+                          <span className="text-[var(--leash-muted)]">vs mandate</span>
+                          <span
+                            className={`font-mono font-semibold ${
+                              item.overBudget > 0 ? "text-rose-700" : "text-[var(--leash-ok)]"
+                            }`}
+                          >
+                            {item.overBudget > 0
+                              ? `${money(item.overBudget)} over budget`
+                              : `${money(item.remaining - item.amount)} under budget`}
+                          </span>
+                        </div>
+                        <div className="flex justify-between gap-2">
+                          <span className="text-[var(--leash-muted)]">vs review limit ({money(item.reviewLimit)})</span>
+                          <span
+                            className={`font-mono font-semibold ${
+                              item.overReview > 0 ? "text-rose-700" : "text-[var(--leash-ok)]"
+                            }`}
+                          >
+                            {item.overReview > 0
+                              ? `${money(item.overReview)} over limit`
+                              : `${money(item.reviewLimit - item.amount)} under limit`}
+                          </span>
+                        </div>
+                      </div>
+
                       <p className="mt-2 text-xs font-medium text-[var(--leash-navy)]">{item.doNext}</p>
                       <div className="mt-3 flex flex-wrap items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => resolvePurchase(item.id, "approved")}
+                          onClick={() =>
+                            setDecideConfirm({
+                              id: item.id,
+                              intent: "approved",
+                              amount: item.amount,
+                              merchant: item.merchant,
+                              agentName: item.agent?.name ?? "this agent",
+                            })
+                          }
                           className="rounded-[10px] bg-[var(--leash-navy)] px-4 py-2 text-xs font-bold text-white"
                         >
                           Approve payment
                         </button>
                         <button
                           type="button"
-                          onClick={() => resolvePurchase(item.id, "declined")}
+                          onClick={() =>
+                            setDecideConfirm({
+                              id: item.id,
+                              intent: "declined",
+                              amount: item.amount,
+                              merchant: item.merchant,
+                              agentName: item.agent?.name ?? "this agent",
+                            })
+                          }
                           className="rounded-[10px] px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50"
                         >
                           Deny
@@ -364,6 +440,52 @@ export default function Dashboard() {
           </div>
         </section>
       </div>
+
+      {decideConfirm && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[rgba(20,38,83,0.45)] p-4">
+          <div
+            role="dialog"
+            aria-modal
+            className="w-full max-w-md rounded-[16px] bg-white p-6 shadow-xl"
+          >
+            <h2 className="text-lg font-bold text-[var(--leash-navy)]">
+              {decideConfirm.intent === "approved" ? "Approve this spend?" : "Deny this spend?"}
+            </h2>
+            <p className="mt-3 text-sm leading-relaxed text-[var(--leash-navy)]">
+              {decideConfirm.intent === "approved"
+                ? `Are you sure you want to approve spending ${money(decideConfirm.amount)} on ${decideConfirm.merchant} for ${decideConfirm.agentName}?`
+                : `Are you sure you want to deny spending ${money(decideConfirm.amount)} on ${decideConfirm.merchant} for ${decideConfirm.agentName}?`}
+            </p>
+            <div className="mt-6 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setDecideConfirm(null)}
+                className="flex-1 rounded-[12px] border border-[var(--leash-border)] py-2.5 text-sm font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  resolvePurchase(decideConfirm.id, decideConfirm.intent);
+                  setDecideConfirm(null);
+                }}
+                className={`flex-1 rounded-[12px] py-2.5 text-sm font-semibold text-white ${
+                  decideConfirm.intent === "approved" ? "bg-[var(--leash-navy)]" : "bg-rose-600"
+                }`}
+              >
+                {decideConfirm.intent === "approved" ? "Yes, approve" : "Yes, deny"}
+              </button>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="absolute inset-0 -z-10"
+            aria-label="Cancel"
+            onClick={() => setDecideConfirm(null)}
+          />
+        </div>
+      )}
     </div>
   );
 }
