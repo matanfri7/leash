@@ -40,63 +40,97 @@ export default function Dashboard() {
   const [openDept, setOpenDept] = useState<string | null>("marketing");
   const action = useAction();
 
-  const held = useMemo(() => {
-    const rows = purchases
+  /** Unified Needs you queue: held payments + critical/warn signals, critical first */
+  const attention = useMemo(() => {
+    type Item =
+      | {
+          kind: "held";
+          id: string;
+          priority: number;
+          agent?: FleetAgent;
+          amount: number;
+          merchant: string;
+          at: number;
+          happened: string;
+          why: string;
+          doNext: string;
+        }
+      | {
+          kind: "signal";
+          id: string;
+          priority: number;
+          agent: FleetAgent;
+          severity: "critical" | "warn";
+          happened: string;
+          why: string;
+          doNext: string;
+          at: string;
+        };
+
+    const heldItems: Item[] = purchases
       .filter((p) => p.status === "held")
       .map((p) => {
         const agent = fleet.find((a) => a.id === p.agentId);
-        const dept = agent ? DEPTS.find((d) => d.id === agent.deptId) : undefined;
         const critical =
           p.amount >= 500 ||
           /lookalike|\.ru|giftcard/i.test(p.merchant) ||
           !!agent?.recentFlags.some((f) => f.severity === "critical");
+        const reason = holdReason(p.id, p.merchant);
         return {
-          ...p,
-          agent,
-          dept,
-          reason: holdReason(p.id, p.merchant),
-          remaining: agent ? Math.max(0, agent.budget - agent.spent) : 0,
-          critical,
+          kind: "held" as const,
+          id: p.id,
           priority: critical ? 0 : p.amount >= 250 ? 1 : 2,
+          agent,
+          amount: p.amount,
+          merchant: p.merchant,
+          at: p.at,
+          happened: `${agent?.name ?? "An agent"} tried to spend ${money(p.amount)} at ${p.merchant}.`,
+          why: `${reason}. Until you decide, the charge stays on hold.`,
+          doNext: "Approve to let it clear, or Deny to block it.",
         };
       });
-    // Critical first, then higher amounts
-    return rows.sort((a, b) => a.priority - b.priority || b.amount - a.amount);
+
+    const signalItems: Item[] = fleet.flatMap((a) =>
+      a.recentFlags
+        .filter((f) => f.severity === "critical" || f.severity === "warn")
+        .map((f) => {
+          const critical = f.severity === "critical";
+          const why =
+            critical
+              ? "This can burn budget or bypass Leash if Protect is weak."
+              : "Worth a quick Protect check before it becomes a hold.";
+          return {
+            kind: "signal" as const,
+            id: `${a.id}-${f.id}`,
+            priority: critical ? 0 : 3,
+            agent: a,
+            severity: f.severity as "critical" | "warn",
+            happened: `${a.name}: ${f.label}`,
+            why,
+            doNext: a.protected ? "Open Protect settings to tighten limits." : "Turn on Protect for this agent.",
+            at: f.at,
+          };
+        }),
+    );
+
+    // One signal per agent max (prefer critical), then held
+    const seenAgent = new Set<string>();
+    const uniqueSignals = signalItems
+      .sort((a, b) => a.priority - b.priority)
+      .filter((s) => {
+        if (s.kind !== "signal") return true;
+        if (seenAgent.has(s.agent.id)) return false;
+        seenAgent.add(s.agent.id);
+        return true;
+      });
+
+    return [...heldItems, ...uniqueSignals]
+      .sort((a, b) => a.priority - b.priority)
+      .slice(0, 8);
   }, [purchases, fleet]);
 
-  const flags = useMemo(() => {
-    const critical = fleet.flatMap((a) =>
-      a.recentFlags
-        .filter((f) => f.severity === "critical")
-        .map((f) => ({ ...f, agent: a, kind: "policy" as const })),
-    );
-    const warn = fleet.flatMap((a) =>
-      a.recentFlags
-        .filter((f) => f.severity === "warn")
-        .map((f) => ({ ...f, agent: a, kind: "policy" as const })),
-    );
-    const fromPurchases = purchases
-      .filter((p) => p.status === "declined")
-      .slice(0, 4)
-      .map((p) => {
-        const agent = fleet.find((a) => a.id === p.agentId);
-        return {
-          id: `p-${p.id}`,
-          at: timeOf(p.at),
-          label: `Blocked ${money(p.amount)} @ ${p.merchant}`,
-          severity: "critical" as const,
-          agent,
-          kind: "block" as const,
-        };
-      });
-    return {
-      critical: [...fromPurchases, ...critical].slice(0, 4),
-      warn: warn.slice(0, 4),
-    };
-  }, [fleet, purchases]);
-
   const protectedN = fleet.filter((a) => a.protected).length;
-  const heldN = held.length;
+  const heldN = attention.filter((a) => a.kind === "held").length;
 
   const groups = useMemo(() => {
     if (groupBy === "platform") {
@@ -152,142 +186,111 @@ export default function Dashboard() {
         </div>
       </header>
 
-      {/* Two columns: Needs you + flags | Agents */}
+      {/* Two columns: Needs you | Agents */}
       <div className="grid min-h-0 flex-1 gap-5 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
-        {/* LEFT: Needs you + Flags */}
-        <div className="flex min-h-0 flex-col gap-4">
-          <section className="flex min-h-0 flex-col gap-3">
-            <div>
-              <h2 className="text-sm font-semibold text-[var(--leash-navy)]">
-                Needs you {held.length > 0 && <span className="text-[var(--leash-warn)]">({held.length})</span>}
-              </h2>
-              <p className="text-xs text-[var(--leash-muted)]">Held exceptions with full context</p>
-            </div>
+        <section className="flex min-h-0 flex-col gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-[var(--leash-navy)]">
+              Needs you {attention.length > 0 && <span className="text-[var(--leash-warn)]">({attention.length})</span>}
+            </h2>
+            <p className="text-xs text-[var(--leash-muted)]">
+              What happened, why it matters, one clear next step
+            </p>
+          </div>
 
-            {!held.length ? (
-              <div className="rounded-[14px] border border-dashed border-[var(--leash-border)] bg-white p-5 text-sm text-[var(--leash-muted)]">
-                <p className="font-medium text-[var(--leash-navy)]">No held exceptions</p>
-                <p className="mt-1 text-xs leading-relaxed">
-                  When Leash holds a payment for review, details show here: merchant, reason, mandate room, and
-                  Approve or Deny.
-                </p>
-              </div>
-            ) : (
-              <div className="max-h-[48vh] space-y-2.5 overflow-y-auto pr-1">
-                {held.map((h) => (
+          {!attention.length ? (
+            <div className="rounded-[14px] border border-dashed border-[var(--leash-border)] bg-white p-5 text-sm text-[var(--leash-muted)]">
+              <p className="font-medium text-[var(--leash-navy)]">You&apos;re clear</p>
+              <p className="mt-1 text-xs leading-relaxed">
+                Held payments and serious Protect warnings show up here. Approve, Deny, or open Protect when
+                something needs a human.
+              </p>
+            </div>
+          ) : (
+            <div className="max-h-[72vh] space-y-3 overflow-y-auto pr-1">
+              {attention.map((item) => {
+                const isCritical = item.priority === 0;
+                if (item.kind === "held") {
+                  return (
+                    <article
+                      key={item.id}
+                      className={`rounded-[14px] bg-white p-4 shadow-sm ring-1 ${
+                        isCritical ? "ring-rose-200" : "ring-amber-200/80"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                            isCritical ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-800"
+                          }`}
+                        >
+                          {isCritical ? "Critical hold" : "Hold"}
+                        </span>
+                        <span className="font-mono text-[10px] text-[var(--leash-muted)]">{timeOf(item.at)}</span>
+                      </div>
+                      <p className="mt-2 text-sm font-semibold text-[var(--leash-navy)]">{item.happened}</p>
+                      <p className="mt-1 text-xs leading-relaxed text-[var(--leash-muted)]">{item.why}</p>
+                      <p className="mt-2 text-xs font-medium text-[var(--leash-navy)]">{item.doNext}</p>
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => resolvePurchase(item.id, "approved")}
+                          className="rounded-[10px] bg-[var(--leash-navy)] px-4 py-2 text-xs font-bold text-white"
+                        >
+                          Approve payment
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => resolvePurchase(item.id, "declined")}
+                          className="rounded-[10px] px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                        >
+                          Deny
+                        </button>
+                      </div>
+                    </article>
+                  );
+                }
+                return (
                   <article
-                    key={h.id}
-                    className="rounded-[14px] bg-white p-3.5 shadow-sm ring-1 ring-amber-200/80"
+                    key={item.id}
+                    className={`rounded-[14px] bg-white p-4 shadow-sm ring-1 ${
+                      item.severity === "critical" ? "ring-rose-200" : "ring-[var(--leash-border)]"
+                    }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <button
-                        type="button"
-                        className="min-w-0 text-left"
-                        onClick={() => {
-                          if (h.agent) {
-                            select({ type: "agent", id: h.agent.id, name: h.agent.name });
-                            openProtectModal(h.agent.id, h.agent.protected ? "settings" : "protect");
-                          }
-                        }}
-                      >
-                        <div className="font-semibold text-[var(--leash-navy)] hover:underline">
-                          {h.agent?.name ?? h.agentId}
-                        </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                          {h.agent && (
-                            <span
-                              className={`rounded-md px-1.5 py-0.5 text-[10px] font-medium ${PLATFORM_TINT[h.agent.platform]}`}
-                            >
-                              {PLATFORM_LABEL[h.agent.platform]}
-                            </span>
-                          )}
-                          {h.dept && (
-                            <span className="text-[10px] font-medium" style={{ color: h.dept.color }}>
-                              {h.dept.name}
-                            </span>
-                          )}
-                          <span className="font-mono text-[10px] text-[var(--leash-muted)]">{timeOf(h.at)}</span>
-                        </div>
-                      </button>
                       <span
-                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                          h.critical
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                          item.severity === "critical"
                             ? "bg-rose-100 text-rose-800"
-                            : "bg-amber-100 text-amber-800"
+                            : "bg-amber-100 text-amber-900"
                         }`}
                       >
-                        {h.critical ? "Critical" : "Held"}
+                        {item.severity === "critical" ? "Critical" : "Warning"}
                       </span>
+                      <span className="text-[10px] text-[var(--leash-muted)]">{item.at}</span>
                     </div>
-
-                    <div className="mt-2.5 grid grid-cols-2 gap-2 rounded-[10px] bg-[var(--leash-canvas)] px-2.5 py-2 text-xs">
-                      <div>
-                        <div className="text-[10px] uppercase tracking-wide text-[var(--leash-muted)]">Amount</div>
-                        <div className="font-mono font-semibold text-[var(--leash-navy)]">{money(h.amount)}</div>
-                      </div>
-                      <div>
-                        <div className="text-[10px] uppercase tracking-wide text-[var(--leash-muted)]">Merchant</div>
-                        <div className="truncate font-medium text-[var(--leash-navy)]">{h.merchant}</div>
-                      </div>
-                      <div className="col-span-2">
-                        <div className="text-[10px] uppercase tracking-wide text-[var(--leash-muted)]">Why held</div>
-                        <div className="text-[var(--leash-navy)]">{h.reason}</div>
-                      </div>
-                      <div className="col-span-2 flex justify-between border-t border-[var(--leash-border)] pt-1.5">
-                        <span className="text-[10px] text-[var(--leash-muted)]">Mandate remaining</span>
-                        <span className="font-mono text-[11px] font-semibold text-[var(--leash-navy)]">
-                          {money(Math.round(h.remaining))}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="mt-2.5 grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => resolvePurchase(h.id, "approved")}
-                        className="rounded-[9px] bg-[var(--leash-ok)] py-2 text-xs font-bold text-white"
-                      >
-                        Approve
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => resolvePurchase(h.id, "declined")}
-                        className="rounded-[9px] bg-white py-2 text-xs font-bold text-rose-600 ring-1 ring-[var(--leash-border)]"
-                      >
-                        Deny
-                      </button>
-                    </div>
+                    <p className="mt-2 text-sm font-semibold text-[var(--leash-navy)]">{item.happened}</p>
+                    <p className="mt-1 text-xs leading-relaxed text-[var(--leash-muted)]">{item.why}</p>
+                    <p className="mt-2 text-xs font-medium text-[var(--leash-navy)]">{item.doNext}</p>
+                    <button
+                      type="button"
+                      className="mt-3 rounded-[10px] bg-[var(--leash-navy)] px-4 py-2 text-xs font-bold text-white"
+                      onClick={() => {
+                        select({ type: "agent", id: item.agent.id, name: item.agent.name });
+                        openProtectModal(
+                          item.agent.id,
+                          item.agent.protected ? "settings" : "protect",
+                        );
+                      }}
+                    >
+                      {item.agent.protected ? "Open Protect settings" : "Turn on Protect"}
+                    </button>
                   </article>
-                ))}
-              </div>
-            )}
-          </section>
-
-          <section className="space-y-2">
-            <h2 className="text-sm font-semibold text-[var(--leash-navy)]">Flags</h2>
-            {flags.critical.length > 0 && (
-              <div className="space-y-1.5">
-                <div className="text-[10px] font-semibold uppercase tracking-wide text-rose-700">Critical</div>
-                {flags.critical.map((f) => (
-                  <FlagRow key={f.id} f={f} />
-                ))}
-              </div>
-            )}
-            {flags.warn.length > 0 && (
-              <div className="space-y-1.5">
-                <div className="text-[10px] font-semibold uppercase tracking-wide text-amber-700">Warnings</div>
-                {flags.warn.map((f) => (
-                  <FlagRow key={f.id} f={f} />
-                ))}
-              </div>
-            )}
-            {!flags.critical.length && !flags.warn.length && (
-              <p className="rounded-[12px] border border-dashed border-[var(--leash-border)] bg-white p-3 text-xs text-[var(--leash-muted)]">
-                No active flags.
-              </p>
-            )}
-          </section>
-        </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
 
         {/* RIGHT: Agents */}
         <section className="flex min-h-0 flex-col gap-3">
@@ -362,49 +365,6 @@ export default function Dashboard() {
         </section>
       </div>
     </div>
-  );
-}
-
-function FlagRow({
-  f,
-}: {
-  f: {
-    id: string;
-    at: string;
-    label: string;
-    severity: "critical" | "warn" | "info";
-    agent?: FleetAgent;
-  };
-}) {
-  const { openProtectModal, select } = useBo();
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        if (f.agent) {
-          select({ type: "agent", id: f.agent.id, name: f.agent.name });
-          openProtectModal(f.agent.id, f.agent.protected ? "settings" : "protect");
-        }
-      }}
-      className={`flex w-full items-start gap-2 rounded-[12px] px-3 py-2 text-left text-sm ring-1 ${
-        f.severity === "critical"
-          ? "bg-rose-50 text-rose-900 ring-rose-200"
-          : "bg-amber-50/80 text-amber-950 ring-amber-200"
-      }`}
-    >
-      <span
-        className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${
-          f.severity === "critical" ? "bg-rose-500" : "bg-amber-500"
-        }`}
-      />
-      <span className="min-w-0 flex-1">
-        <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <span className="font-medium">{f.agent?.name ?? "Agent"}</span>
-          <span className="text-[10px] text-[var(--leash-muted)]">{f.at}</span>
-        </span>
-        <span className="mt-0.5 block text-xs opacity-90">{f.label}</span>
-      </span>
-    </button>
   );
 }
 
