@@ -55,16 +55,21 @@ function demoReply(message: string, selection?: Body["selection"], snap?: Body["
     ? (snap!.held as Array<{ agentName?: string; merchant?: string; amount?: number }>)
     : [];
 
-  if (
+  const isSpend =
     lower.includes("total") ||
     lower.includes("overall") ||
     lower.includes("how much") ||
     lower.includes("money") ||
-    lower.includes("spend")
-  ) {
+    lower.includes("spend") ||
+    lower.includes("budget");
+  const isFlags =
+    lower.includes("flag") || lower.includes("ads") || lower.includes("warn") || lower.includes("critical");
+  const isHeld = lower.includes("held") || lower.includes("needs you") || lower.includes("exception");
+
+  if (isSpend) {
     return `${sel}Spend today is $${spent.toLocaleString()}. Mandate spent $${totalSpent.toLocaleString()} of $${budget.toLocaleString()}. ${held} held exception(s).`;
   }
-  if (lower.includes("flag") || lower.includes("ads") || lower.includes("warn") || lower.includes("critical")) {
+  if (isFlags) {
     if (!flags.length) return `${sel}No active flags in the BO right now.`;
     const top = flags
       .slice(0, 4)
@@ -72,7 +77,7 @@ function demoReply(message: string, selection?: Body["selection"], snap?: Body["
       .join("; ");
     return `${sel}${flags.length} flag(s). ${top}. Open Live activity for the full queue.`;
   }
-  if (lower.includes("held") || lower.includes("needs you") || lower.includes("exception")) {
+  if (isHeld) {
     if (!heldRows.length) return `${sel}No held exceptions right now.`;
     const top = heldRows
       .slice(0, 3)
@@ -83,7 +88,7 @@ function demoReply(message: string, selection?: Body["selection"], snap?: Body["
   if (lower.includes("approve") || lower.includes("deny") || lower.includes("protect")) {
     return `${sel}I can Approve/Deny held exceptions and open Protect from chat. Name the agent when you can.`;
   }
-  return `${sel}DEMO mode (Gemini unavailable). Using live BO only: spend today $${spent.toLocaleString()}, ${flags.length} flag(s), ${held} held. Try "overall money", "flagged ads", or "needs you".`;
+  return `${sel}Gemini is offline (DEMO). I can still answer spend, flags, and held from live BO data (today $${spent.toLocaleString()}, ${flags.length} flag(s), ${held} held). Ask again for general questions when Gemini is back.`;
 }
 
 function extractActions(message: string): CopilotAction[] {
@@ -202,13 +207,13 @@ async function geminiOnce(
   snap?: Body["boSnapshot"],
   timeoutMs = PER_ATTEMPT_MS,
 ) {
-  const system = `You are Leash AI for the Leash payment-control backoffice.
-GROUNDING (strict):
-- Answer ONLY from the BO snapshot JSON. Never invent agents, spend, merchants, flags, or connectors.
-- You can explain overall money (spendToday, totals), flagged ads/warnings, and held "Needs you" items.
-- UI actions available (client will run them): total_spend, list_flags, list_held, approve_held, deny_held, open_protect, protect_all, navigate.
-- Prefer "Protected". Never say harness/Cognee/Voyage. No card numbers. No em dashes. ≤80 words.
-- If the user asks to approve/deny/protect, acknowledge and name the agent from the snapshot when present.
+  const system = `You are Leash AI, a helpful assistant inside the Leash payment-control backoffice.
+You MAY answer ANY question (weather, strategy, efficiency tips, general knowledge, jokes) using your normal knowledge.
+For Leash backoffice facts (spend, budgets, agents, flags, held exceptions, connectors):
+- Use ONLY the BO snapshot JSON. Never invent agents, spend, merchants, flags, or connectors.
+- Prefer "Protected". No card numbers. No em dashes.
+UI actions the client can run: total_spend, list_flags, list_held, approve_held, deny_held, open_protect, protect_all, navigate.
+Keep answers concise (≤120 words). When BO data is relevant, cite the snapshot numbers.
 Selection: ${JSON.stringify(selection ?? {})}
 Fleet: ${fleetSummary ?? "n/a"}
 BO snapshot: ${JSON.stringify(snap ?? {})}`;

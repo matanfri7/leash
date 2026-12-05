@@ -520,28 +520,28 @@ export function CopilotChatProvider({ children }: { children: ReactNode }) {
           links?: CopilotLink[];
         };
         const provider = json.provider || "gemini";
-        // Always prefer BO tool actions for spend/flags/held, even when Gemini failed → demo
+        // Prefer BO tool actions for spend/flags/held; leave general Gemini answers alone
         let serverActions = json.actions?.length ? json.actions : extractLocalActions(message);
-        if (provider === "demo" || !serverActions.length) {
+        if (!serverActions.length || (provider === "demo" && (wantsSpend(lower) || wantsFlags(lower) || wantsHeld(lower)))) {
           const local = extractLocalActions(message);
           if (local.length) serverActions = local;
           else if (wantsFlags(lower)) serverActions = [{ type: "list_flags" }];
           else if (wantsHeld(lower)) serverActions = [{ type: "list_held" }];
-          else if (wantsSpend(lower) || provider === "demo") serverActions = [{ type: "total_spend" }];
+          else if (wantsSpend(lower)) serverActions = [{ type: "total_spend" }];
         }
         const { notes, panel, links } = runActions(serverActions);
         const mergedLinks = [...(json.links ?? []), ...links];
         const uniq = mergedLinks.filter(
           (l, i, arr) => arr.findIndex((x) => x.href === l.href && x.label === l.label) === i,
         );
-        // Gemini 503 → DEMO must still show structured BO panel for spend/flags/held
+        // DEMO still gets structured BO panels for spend/flags/held only
         let finalPanel: CopilotPanel | undefined =
           panel ??
           (wantsFlags(lower)
             ? flagsPanel()
             : wantsHeld(lower)
               ? heldPanel()
-              : wantsSpend(lower) || provider === "demo"
+              : wantsSpend(lower)
                 ? spendPanel()
                 : uniq.length
                   ? {
@@ -572,28 +572,42 @@ export function CopilotChatProvider({ children }: { children: ReactNode }) {
         if (!local.length) {
           if (wantsFlags(lower)) local = [{ type: "list_flags" }];
           else if (wantsHeld(lower)) local = [{ type: "list_held" }];
-          else local = [{ type: "total_spend" }];
+          else if (wantsSpend(lower)) local = [{ type: "total_spend" }];
         }
         const { notes, panel, links } = runActions(local);
-        const fallbackPanel =
+        const boPanel =
           panel ??
-          (wantsFlags(lower) ? flagsPanel() : wantsHeld(lower) ? heldPanel() : spendPanel());
+          (wantsFlags(lower)
+            ? flagsPanel()
+            : wantsHeld(lower)
+              ? heldPanel()
+              : wantsSpend(lower)
+                ? spendPanel()
+                : undefined);
         setMsgs((m) => [
           ...m,
           {
             role: "assistant",
             text:
               (aborted
-                ? "Timed out. Answered from live BO data."
+                ? "Timed out."
                 : `Gemini unavailable → DEMO. ${(e instanceof Error ? e.message : "Copilot failed").slice(0, 80)}`) +
-              (notes.length ? `\n\n${notes.join(" ")}` : ""),
+              (notes.length
+                ? `\n\n${notes.join(" ")}`
+                : wantsSpend(lower) || wantsFlags(lower) || wantsHeld(lower)
+                  ? ""
+                  : "\n\nAsk spend, flags, or held for live BO answers while Gemini is down."),
             provider: "demo",
-            panel: {
-              ...fallbackPanel,
-              links: [...fallbackPanel.links, ...links].filter(
-                (l, i, arr) => arr.findIndex((x) => x.href === l.href) === i,
-              ),
-            },
+            panel: boPanel
+              ? {
+                  ...boPanel,
+                  links: [...boPanel.links, ...links].filter(
+                    (l, i, arr) => arr.findIndex((x) => x.href === l.href) === i,
+                  ),
+                }
+              : links.length
+                ? { title: "In-app links", rows: [], links }
+                : undefined,
           },
         ]);
       } finally {
