@@ -25,6 +25,7 @@ export default function Dashboard() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const seen = useRef<Set<string> | null>(null);
   const [tick, setTick] = useState(0);
+  const [transport, setTransport] = useState("connecting…");
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const action = useAction();
 
@@ -56,10 +57,41 @@ export default function Dashboard() {
       }
     }
     tick();
-    const t = setInterval(tick, 1000);
+
+    // Live updates: MongoDB Change Streams over SSE (/api/stream). Polling is the fallback.
+    let poll: ReturnType<typeof setInterval> | null = null;
+    let pending: ReturnType<typeof setTimeout> | null = null;
+    const startPolling = (why: string) => {
+      setTransport(`polling (${why})`);
+      if (!poll) poll = setInterval(tick, 1000);
+    };
+    let es: EventSource | null = null;
+    if (typeof EventSource !== "undefined") {
+      es = new EventSource("/api/stream");
+      es.addEventListener("ready", () => {
+        setTransport("change stream");
+        if (poll) {
+          clearInterval(poll);
+          poll = null;
+        }
+      });
+      es.addEventListener("change", () => {
+        // debounce bursts (one payment writes several documents)
+        if (!pending) pending = setTimeout(() => ((pending = null), tick()), 150);
+      });
+      es.addEventListener("unsupported", () => {
+        es?.close();
+        startPolling("change streams unavailable");
+      });
+      es.onerror = () => startPolling("stream reconnecting");
+    } else startPolling("no EventSource");
+    const safety = setInterval(tick, 10000); // belt and braces
     return () => {
       stop = true;
-      clearInterval(t);
+      es?.close();
+      if (poll) clearInterval(poll);
+      if (pending) clearTimeout(pending);
+      clearInterval(safety);
     };
   }, []);
 
@@ -82,6 +114,7 @@ export default function Dashboard() {
           <span className="ml-2 flex items-center gap-1.5 text-xs text-slate-400">
             <span className={`live-dot h-2 w-2 rounded-full ${offline ? "bg-red-500" : "bg-emerald-400"}`} />
             {offline ? "offline" : "live"}
+            <span className="text-slate-600">· {transport}</span>
           </span>
           <span className="rounded bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold tracking-wider text-sky-300 ring-1 ring-sky-500/40">
             MONITOR MODE
