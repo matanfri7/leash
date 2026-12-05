@@ -9,6 +9,7 @@
 import { evaluate, type EngineDeps, type EngineInput, type Enricher } from "../lib/risk/engine";
 import { injectionTexts, matchIncidents, textHash } from "../lib/fleet-memory";
 import { reputationSignals } from "../lib/reputation";
+import { similaritySignals, type Hit } from "../lib/scam-pages";
 import type { JudgeResult } from "../lib/risk/l1-mandate";
 import { RISK_CONFIG, type RiskConfig } from "../lib/risk/risk-config";
 import { demoRegistry } from "../lib/seed";
@@ -274,6 +275,17 @@ export const CASES: Case[] = [
           },
         ],
       }),
+  },
+
+  {
+    name: "vector: page 0.85 cosine-similar to a known scam page → +35 (yellow)",
+    expected: "yellow",
+    score: 35,
+    includes: ["SIMILAR_TO_KNOWN_SCAM"],
+    input: () => {
+      const hit: Hit = { cos: 0.85, page: { _id: "p1", url: "http://x/m/skybr1dge-deals", domain: "skybr1dge-deals.test", requestId: "req_1", agentId: "travelbot", seenAt: new Date() } };
+      return base({ enrichers: [{ name: "Vector (test)", layer: "L3", run: () => similaritySignals("http://localhost:3000/m/designhub", hit, RISK_CONFIG, "test") }] });
+    },
   },
 
   // ── L3 / scenario-level ──

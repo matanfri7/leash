@@ -2,6 +2,7 @@ import { cardProvider } from "./cards/provider";
 import { cols, newId, type Collections } from "./db";
 import { fleetMemoryEnricher } from "./fleet-memory";
 import { reputationEnricher } from "./reputation";
+import { similarScamEnricher } from "./scam-pages";
 import { evaluate } from "./risk/engine";
 import { authorizeCharge } from "./risk/l5-authorization";
 import { clampReputation, RISK_CONFIG } from "./risk/risk-config";
@@ -166,7 +167,11 @@ export async function processPayment(body: PayRequestBody): Promise<PayResponse>
     mandate,
     registry,
     recent: { lastWindow, redRecent },
-    enrichers: [fleetMemoryEnricher(c, registry), reputationEnricher(c, new Set(registry.map((m) => m._id)))],
+    enrichers: [
+      fleetMemoryEnricher(c, registry),
+      reputationEnricher(c, new Set(registry.map((m) => m._id))),
+      similarScamEnricher(c),
+    ],
   });
 
   // MONITOR mode (default): everything goes through; yellow / red raise alerts.

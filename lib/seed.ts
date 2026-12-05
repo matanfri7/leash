@@ -1,4 +1,5 @@
 import type { Collections } from "./db";
+import { createRegularIndexes, ensureVectorIndex } from "./indexes";
 import { CATALOG, REGISTRY_BRANDS, REGISTRY_FILLERS } from "./merchants";
 import type { Agent, HistoryItem, IntentMandate, Policy, RegistryMerchant } from "./types";
 
@@ -143,24 +144,18 @@ export async function seedDemo(c: Collections) {
     c.merchants.deleteMany({}),
     c.incidents.deleteMany({}),
     c.db.collection("merchant_reputation").deleteMany({ mode: { $ne: "live" } }), // keep real lookups (24h TTL)
+    c.db.collection("scam_pages").deleteMany({}),
   ]);
   await c.agents.insertMany(demoAgents());
   await c.mandates.insertMany(demoMandates());
   await c.merchants.insertMany(demoRegistry());
-  await Promise.all([
-    c.requests.createIndex({ createdAt: -1 }),
-    c.requests.createIndex({ agentId: 1, createdAt: -1 }),
-    c.alerts.createIndex({ createdAt: -1 }),
-    c.mandates.createIndex({ agentId: 1 }),
-    c.incidents.createIndex({ domain: 1 }),
-    c.incidents.createIndex({ injectionHashes: 1 }),
-    c.incidents.createIndex({ brand: 1 }),
-    c.incidents.createIndex({ at: -1 }),
-    c.db.collection("merchant_reputation").createIndex({ checkedAt: 1 }, { expireAfterSeconds: 24 * 3600 }),
-  ]);
+  await createRegularIndexes(c);
+  const vectorIndex = await ensureVectorIndex(c).catch((e) => `unavailable: ${e instanceof Error ? e.message : e}`);
+
   return {
     agents: 3,
     mandates: demoMandates().length,
     registry: demoRegistry().length,
+    vectorIndex,
   };
 }

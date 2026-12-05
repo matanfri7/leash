@@ -2,10 +2,12 @@
  * Work that runs after /api/pay has answered (next/server `after`): it never delays a payment.
  *   1. counterfactual replay (L3) — may escalate the color
  *   2. fleet memory (Cognee): remember red incidents, link requests that memory caught
+ *   3. scam pages (Atlas Vector Search): embed + store pages of red requests
  * Steps run in order; one failing step never stops the next.
  */
 import { cols } from "./db";
 import { recordProtection, rememberIncident } from "./fleet-memory";
+import { storeScamPages } from "./scam-pages";
 import { addAlert } from "./payments";
 import { counterfactual } from "./risk/counterfactual";
 import { clampReputation, RISK_CONFIG } from "./risk/risk-config";
@@ -48,9 +50,16 @@ async function fleetMemoryStep(requestId: string) {
   await rememberIncident(c, r, await c.merchants.find({}).toArray());
 }
 
+async function scamPagesStep(requestId: string) {
+  const c = await cols();
+  const r = await c.requests.findOne({ _id: requestId });
+  if (r) await storeScamPages(c, r, await c.merchants.find({}).toArray());
+}
+
 const STEPS: [string, Step][] = [
   ["counterfactual", counterfactualStep],
   ["fleet-memory", fleetMemoryStep],
+  ["scam-pages", scamPagesStep],
 ];
 
 export async function postProcessPayment(requestId: string) {
