@@ -171,7 +171,7 @@ function merchantFor(channel: ChannelKind) {
   return list[Math.floor(Math.random() * list.length)]!;
 }
 
-const DEPT_ORDER: DeptId[] = ["it", "travel", "ops"];
+const DEPT_ORDER: DeptId[] = ["marketing", "finance", "hr", "it", "ops"];
 
 export function BoProvider({ children }: { children: ReactNode }) {
   const [hydrated, setHydrated] = useState(false);

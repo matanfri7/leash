@@ -13,9 +13,9 @@ import {
  * Bump when demo seed agents/lanes change so refresh picks up new INITIAL_AGENTS.
  * Also clears older keys so stale sparse fleets cannot linger under a prior version.
  */
-const SEED_VERSION = 5;
+const SEED_VERSION = 6;
 const KEY = `leash-bo-demo-v${SEED_VERSION}`;
-const LEGACY_KEYS = ["leash-bo-demo-v1", "leash-bo-demo-v2", "leash-bo-demo-v3", "leash-bo-demo-v4"];
+const LEGACY_KEYS = ["leash-bo-demo-v1", "leash-bo-demo-v2", "leash-bo-demo-v3", "leash-bo-demo-v4", "leash-bo-demo-v5"];
 
 export type BoPersisted = {
   seedVersion: number;

@@ -44,7 +44,7 @@ export default function Dashboard() {
   const purchases = ready ? livePurchases : SEED_PURCHASES;
   const todaySpend = ready ? spendToday : 0;
   const [groupBy, setGroupBy] = useState<GroupBy>("dept");
-  const [openDept, setOpenDept] = useState<string | null>("it");
+  const [openDept, setOpenDept] = useState<string | null>("marketing");
   const [decideConfirm, setDecideConfirm] = useState<ConfirmDecide | null>(null);
   const [addDeptId, setAddDeptId] = useState<DeptId | null>(null);
   const [detailsId, setDetailsId] = useState<string | null>(null);
@@ -327,7 +327,7 @@ export default function Dashboard() {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setAddDeptId((openDept as DeptId) || "it")}
+                onClick={() => setAddDeptId((openDept as DeptId) || "marketing")}
                 className="grid h-8 w-8 place-items-center rounded-full bg-[var(--leash-navy)] text-base font-bold leading-none text-white"
                 aria-label="Add agent"
                 title="Add agent"
