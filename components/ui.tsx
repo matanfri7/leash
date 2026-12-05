@@ -6,7 +6,7 @@ import type { Decision, RequestStatus, Severity, Signal } from "@/lib/types";
 export const money = (n: number) =>
   `$${n.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 
-export const timeOf = (d: string | Date) =>
+export const timeOf = (d: string | Date | number) =>
   new Date(d).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 
 export function scoreColor(score: number, decision?: Decision) {

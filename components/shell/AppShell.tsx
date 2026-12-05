@@ -6,8 +6,10 @@ import { usePathname } from "next/navigation";
 import LeashLogo from "@/components/brand/LeashLogo";
 import ProtectModal from "@/components/ProtectModal";
 import CopilotPane, { FloatingComposer } from "./CopilotPane";
+import { CopilotChatProvider } from "./CopilotChat";
 import { BoProvider, useBo } from "./BoContext";
 import ConnectModal from "@/components/connectors/ConnectModal";
+import ManageModal, { ConnectorProtectModal } from "@/components/connectors/ManageModal";
 
 const NAV = [
   { href: "/", label: "Home", match: (p: string) => p === "/" },
@@ -71,6 +73,8 @@ function ShellChrome({
         <CopilotPane />
         <FloatingComposer />
         <ConnectModal />
+        <ManageModal />
+        <ConnectorProtectModal />
         <ProtectModal />
       </div>
     </div>
@@ -89,9 +93,11 @@ function ShellFallback({ children }: { children: React.ReactNode }) {
 export default function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <BoProvider>
-      <Suspense fallback={<ShellFallback>{children}</ShellFallback>}>
-        <ShellInner>{children}</ShellInner>
-      </Suspense>
+      <CopilotChatProvider>
+        <Suspense fallback={<ShellFallback>{children}</ShellFallback>}>
+          <ShellInner>{children}</ShellInner>
+        </Suspense>
+      </CopilotChatProvider>
     </BoProvider>
   );
 }

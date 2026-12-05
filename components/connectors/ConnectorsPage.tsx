@@ -21,11 +21,11 @@ const GROUP_BLURB: Record<ConnectorGroup, string> = {
 };
 
 export default function ConnectorsPage() {
-  const { connectors, select, openConnect, setConnectors } = useBo();
+  const { connectors, select, openConnect, openManage, openConnectProtect } = useBo();
   const connected = connectors.filter((c) => c.status === "connected").length;
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-8 p-6">
+    <div className="mx-auto w-full max-w-4xl space-y-8 p-6 pb-28">
       <header>
         <h1 className="text-3xl font-bold tracking-tight text-[var(--leash-navy)]">What your agent can see</h1>
         <p className="mt-1 text-sm text-[var(--leash-muted)]">
@@ -55,11 +55,14 @@ export default function ConnectorsPage() {
                   c={c}
                   onSelect={() => select({ type: "connector", id: c.id, name: c.name })}
                   onConnect={() => openConnect(c)}
-                  onToggleProtected={() =>
-                    setConnectors((prev) =>
-                      prev.map((x) => (x.id === c.id ? { ...x, protected: !x.protected } : x)),
-                    )
-                  }
+                  onManage={() => {
+                    select({ type: "connector", id: c.id, name: c.name });
+                    openManage(c.id);
+                  }}
+                  onProtect={() => {
+                    select({ type: "connector", id: c.id, name: c.name });
+                    openConnectProtect(c.id);
+                  }}
                 />
               ))}
             </div>
@@ -74,12 +77,14 @@ function ConnectorCard({
   c,
   onSelect,
   onConnect,
-  onToggleProtected,
+  onManage,
+  onProtect,
 }: {
   c: UserConnector;
   onSelect: () => void;
   onConnect: () => void;
-  onToggleProtected: () => void;
+  onManage: () => void;
+  onProtect: () => void;
 }) {
   return (
     <article className="flex flex-col gap-3 rounded-[12px] bg-white p-4 shadow-sm ring-1 ring-[var(--leash-border)]">
@@ -110,7 +115,7 @@ function ConnectorCard({
             <button
               type="button"
               className="rounded-[9px] border border-[var(--leash-border)] px-3 py-1.5 text-xs font-semibold text-[var(--leash-navy)]"
-              onClick={onSelect}
+              onClick={onManage}
             >
               Manage
             </button>
@@ -121,7 +126,7 @@ function ConnectorCard({
                   ? "bg-[var(--leash-blue-soft)] text-[var(--leash-blue)]"
                   : "bg-[var(--leash-canvas)] text-[var(--leash-muted)]"
               }`}
-              onClick={onToggleProtected}
+              onClick={onProtect}
             >
               {c.protected ? "Protected" : "Not protected"}
             </button>

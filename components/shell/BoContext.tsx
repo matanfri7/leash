@@ -57,6 +57,12 @@ type BoContextValue = {
   openConnect: (c: UserConnector) => void;
   closeConnect: () => void;
   completeConnect: (id: string) => void;
+  manageConnectorId: string | null;
+  openManage: (id: string) => void;
+  closeManage: () => void;
+  connectProtectId: string | null;
+  openConnectProtect: (id: string) => void;
+  closeConnectProtect: () => void;
 };
 
 const BoContext = createContext<BoContextValue | null>(null);
@@ -81,6 +87,8 @@ export function BoProvider({ children }: { children: ReactNode }) {
   const [copilotMode, setCopilotMode] = useState<CopilotMode>("docked");
   const [connectModal, setConnectModal] = useState<UserConnector | null>(null);
   const [protectModal, setProtectModal] = useState<ProtectModalState>(null);
+  const [manageConnectorId, setManageConnectorId] = useState<string | null>(null);
+  const [connectProtectId, setConnectProtectId] = useState<string | null>(null);
 
   // Live spend + purchase registry + light agent drift
   useEffect(() => {
@@ -184,6 +192,17 @@ export function BoProvider({ children }: { children: ReactNode }) {
     setConnectModal(null);
   }, []);
 
+  const openManage = useCallback((id: string) => {
+    setManageConnectorId(id);
+    setConnectProtectId(null);
+  }, []);
+  const closeManage = useCallback(() => setManageConnectorId(null), []);
+  const openConnectProtect = useCallback((id: string) => {
+    setConnectProtectId(id);
+    setManageConnectorId(null);
+  }, []);
+  const closeConnectProtect = useCallback(() => setConnectProtectId(null), []);
+
   const value = useMemo(
     () => ({
       agents,
@@ -210,6 +229,12 @@ export function BoProvider({ children }: { children: ReactNode }) {
       openConnect,
       closeConnect,
       completeConnect,
+      manageConnectorId,
+      openManage,
+      closeManage,
+      connectProtectId,
+      openConnectProtect,
+      closeConnectProtect,
     }),
     [
       agents,
@@ -230,6 +255,12 @@ export function BoProvider({ children }: { children: ReactNode }) {
       openConnect,
       closeConnect,
       completeConnect,
+      manageConnectorId,
+      openManage,
+      closeManage,
+      connectProtectId,
+      openConnectProtect,
+      closeConnectProtect,
     ],
   );
 
