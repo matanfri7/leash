@@ -69,8 +69,8 @@ async function vectorSearch(c: Collections, vector: number[]): Promise<Hit[]> {
   return rows.map((r) => ({ page: r, cos: 2 * r.score - 1 }));
 }
 
-async function scanSearch(c: Collections, vector: number[]): Promise<Hit[]> {
-  const rows = await col(c).find({}).sort({ seenAt: -1 }).limit(300).toArray();
+async function scanSearch(c: Collections, vector: number[], since?: Date): Promise<Hit[]> {
+  const rows = await col(c).find(since ? { seenAt: { $gte: since } } : {}).sort({ seenAt: -1 }).limit(300).toArray();
   return rows
     .map((r) => ({ page: r, cos: cosine(vector, r.embedding) }))
     .sort((a, b) => b.cos - a.cos)
@@ -114,7 +114,13 @@ export function similarScamEnricher(c: Collections): Enricher {
         const e = await embed(p.text);
         let hits: Hit[];
         try {
-          hits = await vectorSearch(c, e.vector);
+          // Atlas vector indexes are eventually consistent: pages stored in the last few minutes may
+          // not be searchable yet, so they are also compared in-app.
+          const [indexed, fresh] = await Promise.all([
+            vectorSearch(c, e.vector),
+            scanSearch(c, e.vector, new Date(Date.now() - 5 * 60_000)),
+          ]);
+          hits = [...indexed, ...fresh].sort((a, b) => b.cos - a.cos);
         } catch (err) {
           degraded = err instanceof Error ? err.message : String(err);
           hits = await scanSearch(c, e.vector);

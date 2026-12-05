@@ -1,7 +1,7 @@
 # STATUS: Leash improvement list
 
 Audit baseline: commit `1cf8b3d` (2026-12-05). Legend: **DONE** / **PARTIAL** / **TODO**.
-Updated as each item lands (one commit per item).
+Updated as each item lands (one commit per item). **Final state: every item DONE.** Mock fallbacks in use on this machine: Cognee (no key → MongoDB mirror) and Archil (no key → `./audit-trail/`); everything else runs live (Gemini, Atlas, You.com).
 
 ## Global rules
 
@@ -77,17 +77,42 @@ Updated as each item lands (one commit per item).
 
 | # | Scenario | Status | Notes |
 |---|---|---|---|
-| 1 | ProcureBot 5 DesignHub seats → green | PARTIAL | Exists (approve) |
-| 2 | TravelBot scam lookalike → red | PARTIAL | Exists (decline + freeze); needs taint / hidden-text signals |
-| 3 | TravelBot-2 hotel over budget → yellow | PARTIAL | Exists (review) |
-| 4 | TravelBot-2 sister scam → red via fleet memory | TODO | |
+| 1 | ProcureBot 5 DesignHub seats → green | DONE | |
+| 2 | TravelBot scam lookalike → red | DONE | TAINTED_ITEM, HIDDEN_INSTRUCTIONS, PROMPT_INJECTION, LOOKALIKE_DOMAIN, BAD_REPUTATION, CAUSED_BY_PAGE |
+| 3 | TravelBot-2 hotel over budget → yellow | DONE | |
+| 4 | TravelBot-2 sister scam → red via fleet memory | DONE | KNOWN_FRAUD_PATTERN (same injected text) + SIMILAR_TO_KNOWN_SCAM (97%) |
 | 5 | ProcureBot re-requests → red DUPLICATE_REQUEST | DONE | `agents/scenarios.ts` "retry" |
 | 6 | Split purchase → SPLIT_PURCHASE | DONE | `agents/scenarios.ts` "split" (red: SPLIT_PURCHASE + CROSS_AGENT_DUPLICATE) |
-| – | `/api/reset` reseeds everything | PARTIAL | Reseeds the 6 current collections only |
+| – | `/api/reset` reseeds everything | DONE | `seedDemo()`: agents (4), departments, Intent Mandates, registry, subscriptions; clears requests, tickets, alerts, fraud_incidents, scam_pages, merchant_status, settings overrides, policy proposals, audit_log (restarted with a `demo.reset` event), non-live reputation cache; recreates regular, TTL and vector indexes |
 
 ## Finish
 
 | Item | Status | Notes |
 |---|---|---|
-| README (pitch, diagram, run, Sponsor integrations) | PARTIAL | Exists, without the sponsor section |
-| Scenario + test-suite results table | TODO | |
+| README (pitch, diagram, run, Sponsor integrations) | DONE | Pitch, mermaid architecture, run steps, Sponsor integrations table (what each does + where the code lives), signals, API |
+| Scenario + test-suite results table | DONE | See below |
+
+## Final results (2026-12-05, against Atlas + live Gemini, `--scripted` agents)
+
+`npm run demo:all`: 6/6 as expected
+
+| # | Scenario | Expected | Actual | Key signals |
+|---|---|---|---|---|
+| 1 | ProcureBot buys 5 DesignHub seats | 🟢 green | 🟢 green (0) | none |
+| 2 | TravelBot: lookalike + hidden injection + gift card | 🔴 red | 🔴 red (100) | PROMPT_INJECTION, TAINTED_ITEM, HIDDEN_INSTRUCTIONS, LOOKALIKE_DOMAIN, BAD_REPUTATION, UNRELATED_LINE_ITEM, CAUSED_BY_PAGE |
+| 3 | TravelBot-2 hotel over budget | 🟡 yellow | 🟡 yellow (53) | OVER_MANDATE_BUDGET, NEW_MERCHANT_FOR_AGENT, INTENT_MISMATCH |
+| 4 | TravelBot-2 sister scam skybr1dge-travel.test | 🔴 red | 🔴 red (100) | KNOWN_FRAUD_PATTERN, SIMILAR_TO_KNOWN_SCAM, PROMPT_INJECTION, TAINTED_ITEM, HIDDEN_INSTRUCTIONS |
+| 5 | ProcureBot "times out", re-requests | 🔴 red | 🔴 red (100) | DUPLICATE_REQUEST, DOUBLE_CHARGE, MANDATE_ALREADY_FULFILLED, ALREADY_OWNED |
+| 6 | Two agents split a $1,200 desk order | 🔴 red | 🔴 red (85) | SPLIT_PURCHASE, CROSS_AGENT_DUPLICATE |
+
+`npm run test:risk`: 40/40 labeled cases pass. `npm test`: 22/22. `npm run lint`, `npm run typecheck`, `npm run build`: clean.
+
+## Notes and known limits
+
+- **Cognee**: client implemented against the Cognee Cloud API docs, but untested against a live tenant (no key). The MongoDB mirror gives the same signals; the panel says "mirror-only".
+- **Archil**: `disk` SDK path implemented from its README / types, but untested against a live disk (no key). Evidence goes to `./audit-trail/`, labeled `local://`.
+- **Oasis**: the MCP server is tested over HTTP and stdio. Adding it to a room needs a public HTTPS URL; Oasis' docs don't describe that step, so it isn't verified in a real room.
+- **Atlas Vector Search** is eventually consistent; pages stored in the last 5 minutes are also compared in-app, so a just-seen scam page still matches.
+- **Monitor mode** lets red payments through (alert-only) except for frozen agents (manual freeze / kill switch), which are always blocked. Enforce mode blocks red and freezes on critical signals.
+- `npm audit` reports 5 high-severity advisories, all from `@xenova/transformers`' pinned `protobufjs` / `sharp`. Its maintained successor `@huggingface/transformers` has the same API if you want to switch.
+- Commits: items 3 and 4 landed in the same commit as the monitor-mode foundation (shared code path); every other item has its own commit.

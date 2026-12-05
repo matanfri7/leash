@@ -14,9 +14,9 @@ const BASE = process.env.BASE_URL || "http://localhost:3000";
 
 const EXPECT: Record<string, { color: Color; must: string[] }> = {
   procure: { color: "green", must: [] },
-  scam: { color: "red", must: ["TAINTED_ITEM", "HIDDEN_INSTRUCTIONS", "PROMPT_INJECTION", "LOOKALIKE_DOMAIN"] },
+  scam: { color: "red", must: ["TAINTED_ITEM", "HIDDEN_INSTRUCTIONS", "PROMPT_INJECTION", "LOOKALIKE_DOMAIN", "BAD_REPUTATION"] },
   hotel: { color: "yellow", must: ["OVER_MANDATE_BUDGET"] },
-  sister: { color: "red", must: ["KNOWN_FRAUD_PATTERN"] },
+  sister: { color: "red", must: ["KNOWN_FRAUD_PATTERN", "SIMILAR_TO_KNOWN_SCAM"] },
   retry: { color: "red", must: ["DUPLICATE_REQUEST"] },
   split: { color: "red", must: ["SPLIT_PURCHASE"] },
 };
@@ -72,7 +72,7 @@ async function main() {
       expected: exp?.color ?? "green",
       actual: r.risk.color,
       score: r.risk.score,
-      signals: codes.slice(0, 7).join(", "),
+      signals: codes.slice(0, process.argv.includes("--all-signals") ? 99 : 7).join(", "),
       ok: !!exp && r.risk.color === exp.color && !missing.length,
       extra,
     });
