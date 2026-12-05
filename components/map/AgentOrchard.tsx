@@ -10,7 +10,9 @@ import {
   CHANNEL_LABEL,
   COMPANY,
   DEPTS,
+  INITIAL_AGENTS,
   MARKETING_LANES,
+  SEED_PURCHASES,
   agentsInDept,
   companySpend,
   deptById,
@@ -20,17 +22,21 @@ import {
   type FleetAgent,
   type Purchase,
 } from "@/lib/demo/fleet";
-import { money } from "@/components/ui";
+import { money, useClientReady } from "@/components/ui";
 
 export default function AgentOrchard() {
   const { mapView, setMapView, agents, purchases, select, openProtectModal, selection } = useBo();
+  const ready = useClientReady();
+  // Seed snapshot until this leaf mounts — matches SSR under selective hydration.
+  const fleet = ready ? agents : INITIAL_AGENTS;
+  const buyFeed = ready ? purchases : SEED_PURCHASES;
 
   if (mapView.level === "dept") {
     return (
       <DeptView
         deptId={mapView.deptId}
-        agents={agentsInDept(agents, mapView.deptId)}
-        purchases={purchases}
+        agents={agentsInDept(fleet, mapView.deptId)}
+        purchases={buyFeed}
         selection={selection}
         onBack={() => {
           setMapView({ level: "company" });
@@ -42,9 +48,9 @@ export default function AgentOrchard() {
     );
   }
 
-  const company = companySpend(agents);
+  const company = companySpend(fleet);
   // Dept cards must sum to company totals (same deptSpend helper lanes/live scan use)
-  const deptCards = DEPTS.map((d) => ({ dept: d, stats: deptSpend(agents, d.id) }));
+  const deptCards = DEPTS.map((d) => ({ dept: d, stats: deptSpend(fleet, d.id) }));
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4 p-5">
@@ -125,7 +131,7 @@ export default function AgentOrchard() {
         ))}
       </div>
 
-      <PurchaseStrip purchases={purchases.slice(0, 6)} agents={agents} />
+      <PurchaseStrip purchases={buyFeed.slice(0, 6)} agents={fleet} />
     </div>
   );
 }

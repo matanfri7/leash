@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Color, RequestStatus, Severity, Signal } from "@/lib/types";
 
 export const money = (n: number) =>
@@ -8,6 +8,17 @@ export const money = (n: number) =>
 
 export const timeOf = (d: string | Date | number) =>
   new Date(d).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+
+/**
+ * False on SSR + the component's first client render; true after mount.
+ * Use for live fleet/spend figures so selective hydration cannot race
+ * parent localStorage/feed effects into a text mismatch.
+ */
+export function useClientReady() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
+  return ready;
+}
 
 export const COLOR_CLS: Record<Color, string> = {
   green: "bg-emerald-100 text-emerald-800 ring-emerald-200",

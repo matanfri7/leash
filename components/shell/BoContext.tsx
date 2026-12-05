@@ -275,6 +275,7 @@ export function BoProvider({ children }: { children: ReactNode }) {
 
   // Dept-paced spend: one department per tick, small dollar adds
   useEffect(() => {
+    if (!hydrated) return;
     const t = setInterval(() => {
       const dept = DEPT_ORDER[deptTickRef.current % DEPT_ORDER.length]!;
       deptTickRef.current += 1;
@@ -315,7 +316,7 @@ export function BoProvider({ children }: { children: ReactNode }) {
       });
     }, 5200);
     return () => clearInterval(t);
-  }, []);
+  }, [hydrated]);
 
   const select = useCallback((s: BoSelection) => setSelection(s), []);
 
@@ -560,14 +561,16 @@ export function BoProvider({ children }: { children: ReactNode }) {
     [feed],
   );
 
+  // Keep SSR + first client paint on the seed snapshot so selective hydration
+  // cannot race localStorage / feed updates into a mismatch (spendToday Today chip).
   const value = useMemo(
     () => ({
-      agents: liveAgents,
+      agents: hydrated ? liveAgents : INITIAL_AGENTS,
       setAgents,
-      fleet: liveAgents,
+      fleet: hydrated ? liveAgents : INITIAL_AGENTS,
       setFleet: setAgents,
-      purchases: allPurchases,
-      connectors,
+      purchases: hydrated ? allPurchases : SEED_PURCHASES,
+      connectors: hydrated ? connectors : USER_CONNECTORS,
       setConnectors,
       selection,
       select,
@@ -594,7 +597,7 @@ export function BoProvider({ children }: { children: ReactNode }) {
       closeConnectProtect,
       resolvePurchase,
       resolveHeld,
-      spendToday: spendToday + liveSpend,
+      spendToday: hydrated ? spendToday + liveSpend : 1680,
       addAgent,
       updateAgent,
       deleteAgent,
@@ -602,6 +605,7 @@ export function BoProvider({ children }: { children: ReactNode }) {
       resetDemoFleet,
     }),
     [
+      hydrated,
       liveAgents,
       allPurchases,
       liveSpend,

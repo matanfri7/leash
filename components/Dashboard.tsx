@@ -2,14 +2,16 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { money, ScorePill, timeOf, useAction } from "./ui";
+import { money, ScorePill, timeOf, useAction, useClientReady } from "./ui";
 import EnginePanel from "./EnginePanel";
 import FleetAgentCard from "@/components/fleet/FleetAgentCard";
 import AddAgentModal from "@/components/shell/AddAgentModal";
 import { useBo } from "@/components/shell/BoContext";
 import {
   DEPTS,
+  INITIAL_AGENTS,
   PLATFORM_LABEL,
+  SEED_PURCHASES,
   type AgentPlatform,
   type DeptId,
   type FleetAgent,
@@ -28,8 +30,8 @@ type ConfirmDecide = {
 
 export default function Dashboard() {
   const {
-    agents: fleet,
-    purchases,
+    agents: liveFleet,
+    purchases: livePurchases,
     openProtectModal,
     resolvePurchase,
     resolveHeld,
@@ -37,6 +39,10 @@ export default function Dashboard() {
     setMapView,
     spendToday,
   } = useBo();
+  const ready = useClientReady();
+  const fleet = ready ? liveFleet : INITIAL_AGENTS;
+  const purchases = ready ? livePurchases : SEED_PURCHASES;
+  const todaySpend = ready ? spendToday : 1680;
   const [groupBy, setGroupBy] = useState<GroupBy>("dept");
   const [openDept, setOpenDept] = useState<string | null>("marketing");
   const [decideConfirm, setDecideConfirm] = useState<ConfirmDecide | null>(null);
@@ -219,7 +225,7 @@ export default function Dashboard() {
         </div>
         <div className="flex items-center gap-2">
           <div className="rounded-[10px] bg-white px-3 py-1.5 text-center shadow-sm ring-1 ring-[var(--leash-border)]">
-            <div className="font-mono text-sm font-bold text-[var(--leash-navy)]">{money(Math.round(spendToday))}</div>
+            <div className="font-mono text-sm font-bold text-[var(--leash-navy)]">{money(Math.round(todaySpend))}</div>
             <div className="text-[10px] uppercase tracking-wide text-[var(--leash-muted)]">Today</div>
           </div>
           <div className="rounded-[10px] bg-white px-3 py-1.5 text-center shadow-sm ring-1 ring-[var(--leash-border)]">
