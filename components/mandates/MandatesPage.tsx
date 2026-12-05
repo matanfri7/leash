@@ -17,11 +17,18 @@ export default function MandatesPage() {
         {agents.map((a) => {
           const pct = Math.min(100, (a.spent / Math.max(1, a.budget)) * 100);
           return (
-            <button
+            <div
               key={a.id}
-              type="button"
+              role="button"
+              tabIndex={0}
               onClick={() => select({ type: "agent", id: a.id, name: a.name })}
-              className="w-full rounded-[12px] bg-white p-4 text-left shadow-sm ring-1 ring-[var(--leash-border)] hover:ring-[var(--leash-blue)]"
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  select({ type: "agent", id: a.id, name: a.name });
+                }
+              }}
+              className="w-full cursor-pointer rounded-[12px] bg-white p-4 text-left shadow-sm ring-1 ring-[var(--leash-border)] hover:ring-[var(--leash-blue)]"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -48,7 +55,7 @@ export default function MandatesPage() {
               <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--leash-canvas)]">
                 <div className="h-full rounded-full bg-[var(--leash-blue)] transition-all" style={{ width: `${pct}%` }} />
               </div>
-            </button>
+            </div>
           );
         })}
       </div>

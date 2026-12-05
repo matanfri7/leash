@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import LeashLogo from "@/components/brand/LeashLogo";
@@ -15,8 +16,13 @@ const NAV = [
   { href: "/audit", label: "History", match: (p: string) => p.startsWith("/audit") },
 ] as const;
 
-function ShellInner({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
+function ShellChrome({
+  children,
+  pathname = "/",
+}: {
+  children: React.ReactNode;
+  pathname?: string;
+}) {
   const { copilotMode, select } = useBo();
 
   if (pathname.startsWith("/m/")) return <>{children}</>;
@@ -69,10 +75,21 @@ function ShellInner({ children }: { children: React.ReactNode }) {
   );
 }
 
+function ShellInner({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  return <ShellChrome pathname={pathname}>{children}</ShellChrome>;
+}
+
+function ShellFallback({ children }: { children: React.ReactNode }) {
+  return <ShellChrome pathname="/">{children}</ShellChrome>;
+}
+
 export default function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <BoProvider>
-      <ShellInner>{children}</ShellInner>
+      <Suspense fallback={<ShellFallback>{children}</ShellFallback>}>
+        <ShellInner>{children}</ShellInner>
+      </Suspense>
     </BoProvider>
   );
 }
