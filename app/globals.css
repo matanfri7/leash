@@ -110,12 +110,26 @@ body {
   animation: tick-pulse 0.45s ease-out;
 }
 
+@keyframes agent-drift {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) translateY(0);
+  }
+  50% {
+    transform: translate(-50%, -50%) translateY(-3px);
+  }
+}
+.agent-drift {
+  animation: agent-drift 3.2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .row-enter,
   .flash-red,
   .pulse-ring,
   .live-dot,
-  .tick-pulse {
+  .tick-pulse,
+  .agent-drift {
     animation: none;
   }
 }

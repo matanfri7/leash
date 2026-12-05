@@ -1,117 +1,387 @@
-/** Department budget agents for the fleet map. */
+/** Company → department → agent demo world for the game map. */
 
-export type Dept = "Marketing" | "HR" | "Finance" | "Ops";
+export type DeptId = "marketing" | "hr" | "finance" | "ops" | "it";
 
-export type FleetNode = {
+export type ChannelKind =
+  | "meta-ads"
+  | "linkedin-ads"
+  | "google-ads"
+  | "greenhouse"
+  | "workday"
+  | "billcom"
+  | "concur"
+  | "expedia"
+  | "aws"
+  | "notion-saas"
+  | "hubspot";
+
+export type AgentPlatform = "claude" | "chatgpt" | "grok";
+
+export type ProtectionHardness = "watch" | "guard" | "lock";
+
+export type ProtectionSettings = {
+  dailyCap: number;
+  flagThresholdPct: number;
+  requireReviewAbove: number;
+  hardness: ProtectionHardness;
+};
+
+export type SpendFlag = {
+  id: string;
+  at: string;
+  label: string;
+  severity: "info" | "warn" | "critical";
+};
+
+export type DeptInfo = {
+  id: DeptId;
+  name: string;
+  color: string;
+  blurb: string;
+  x: number;
+  y: number;
+};
+
+export type FleetAgent = {
   id: string;
   name: string;
-  dept: Dept;
+  deptId: DeptId;
+  channel: ChannelKind;
+  platform: AgentPlatform;
   budget: number;
   spent: number;
   protected: boolean;
   status: "active" | "frozen" | "idle";
-  kind: "payment" | "hub";
   x: number;
   y: number;
   beId?: string;
-  tickRate: number; // $ per tick when live
+  tickRate: number;
+  settings: ProtectionSettings;
+  recentFlags: SpendFlag[];
 };
 
-export const DEPT_COLOR: Record<Dept, string> = {
-  Marketing: "#1f45e6",
-  HR: "#7c3aed",
-  Finance: "#0f9f6e",
-  Ops: "#d97706",
+/** @deprecated prefer FleetAgent — kept for gradual migrate */
+export type FleetNode = FleetAgent & { dept: string; kind: "payment" | "hub" };
+
+export type Purchase = {
+  id: string;
+  agentId: string;
+  merchant: string;
+  amount: number;
+  status: "approved" | "held" | "declined";
+  at: number; // ms epoch for client tick
 };
 
-export const INITIAL_FLEET: FleetNode[] = [
+export const COMPANY = {
+  name: "Acme Commerce",
+  tagline: "AI agents that buy — Leash decides if they can",
+};
+
+export const DEPTS: DeptInfo[] = [
   {
-    id: "hub",
-    name: "Leash",
-    dept: "Finance",
-    budget: 0,
-    spent: 0,
-    protected: true,
-    status: "active",
-    kind: "hub",
-    x: 50,
-    y: 16,
-    tickRate: 0,
+    id: "marketing",
+    name: "Marketing",
+    color: "#1f45e6",
+    blurb: "Ads, campaigns, growth tools",
+    x: 22,
+    y: 38,
   },
   {
-    id: "ads",
-    beId: "procurebot",
-    name: "Marketing Ads Budget",
-    dept: "Marketing",
+    id: "hr",
+    name: "HR",
+    color: "#7c3aed",
+    blurb: "Hiring seats & people ops",
+    x: 78,
+    y: 38,
+  },
+  {
+    id: "finance",
+    name: "Finance",
+    color: "#0f9f6e",
+    blurb: "AP, vendors, reimbursements",
+    x: 50,
+    y: 58,
+  },
+  {
+    id: "ops",
+    name: "Ops",
+    color: "#d97706",
+    blurb: "Travel, logistics, facilities",
+    x: 28,
+    y: 78,
+  },
+  {
+    id: "it",
+    name: "IT",
+    color: "#0ea5e9",
+    blurb: "Cloud & SaaS subscriptions",
+    x: 72,
+    y: 78,
+  },
+];
+
+export const DEPT_COLOR: Record<DeptId, string> = Object.fromEntries(
+  DEPTS.map((d) => [d.id, d.color]),
+) as Record<DeptId, string>;
+
+const defaultSettings = (dailyCap: number, review: number): ProtectionSettings => ({
+  dailyCap,
+  flagThresholdPct: 75,
+  requireReviewAbove: review,
+  hardness: "guard",
+});
+
+export const INITIAL_AGENTS: FleetAgent[] = [
+  {
+    id: "meta-buyer",
+    name: "Meta Ads Buyer",
+    deptId: "marketing",
+    channel: "meta-ads",
+    platform: "claude",
     budget: 12000,
     spent: 4820,
     protected: true,
     status: "active",
-    kind: "payment",
-    x: 22,
-    y: 46,
-    tickRate: 18,
-  },
-  {
-    id: "hr-seats",
-    beId: "travelbot-2",
-    name: "HR Hiring Seats",
-    dept: "HR",
-    budget: 4500,
-    spent: 1260,
-    protected: true,
-    status: "active",
-    kind: "payment",
-    x: 78,
-    y: 46,
-    tickRate: 7,
-  },
-  {
-    id: "finance-ap",
-    beId: "procurebot",
-    name: "Finance AP Payables",
-    dept: "Finance",
-    budget: 25000,
-    spent: 9100,
-    protected: true,
-    status: "active",
-    kind: "payment",
-    x: 50,
-    y: 58,
-    tickRate: 22,
-  },
-  {
-    id: "ops-travel",
-    beId: "travelbot",
-    name: "Ops Travel Budget",
-    dept: "Ops",
-    budget: 8000,
-    spent: 2340,
-    protected: false,
-    status: "idle",
-    kind: "payment",
     x: 28,
-    y: 78,
-    tickRate: 11,
+    y: 42,
+    beId: "procurebot",
+    tickRate: 22,
+    settings: defaultSettings(2500, 800),
+    recentFlags: [
+      { id: "f1", at: "Today 11:42", label: "Unusual CPC spike on lookalike set", severity: "warn" },
+      { id: "f2", at: "Yesterday", label: "New domain invoice flagged", severity: "info" },
+    ],
   },
   {
-    id: "mkt-saas",
-    name: "Marketing SaaS Tools",
-    dept: "Marketing",
+    id: "li-ads",
+    name: "LinkedIn Ads Runner",
+    deptId: "marketing",
+    channel: "linkedin-ads",
+    platform: "chatgpt",
     budget: 6000,
     spent: 2105,
     protected: true,
     status: "active",
-    kind: "payment",
+    x: 55,
+    y: 55,
+    tickRate: 9,
+    settings: defaultSettings(1200, 500),
+    recentFlags: [{ id: "f3", at: "Mon", label: "Campaign over daily pacing", severity: "warn" }],
+  },
+  {
+    id: "google-ads",
+    name: "Google Ads Scout",
+    deptId: "marketing",
+    channel: "google-ads",
+    platform: "grok",
+    budget: 8000,
+    spent: 3340,
+    protected: false,
+    status: "idle",
     x: 72,
-    y: 78,
+    y: 38,
+    tickRate: 14,
+    settings: defaultSettings(1800, 600),
+    recentFlags: [
+      { id: "f4", at: "Today 09:10", label: "Unprotected spend attempt blocked at rail", severity: "critical" },
+    ],
+  },
+  {
+    id: "hubspot-ops",
+    name: "HubSpot Seat Clerk",
+    deptId: "marketing",
+    channel: "hubspot",
+    platform: "claude",
+    budget: 2400,
+    spent: 890,
+    protected: true,
+    status: "active",
+    x: 40,
+    y: 72,
+    tickRate: 4,
+    settings: defaultSettings(400, 200),
+    recentFlags: [],
+  },
+  {
+    id: "greenhouse",
+    name: "Greenhouse Recruiter",
+    deptId: "hr",
+    channel: "greenhouse",
+    platform: "chatgpt",
+    budget: 4500,
+    spent: 1260,
+    protected: true,
+    status: "active",
+    x: 35,
+    y: 45,
+    beId: "travelbot-2",
+    tickRate: 7,
+    settings: defaultSettings(900, 400),
+    recentFlags: [{ id: "f5", at: "Tue", label: "Bulk seat purchase held for review", severity: "warn" }],
+  },
+  {
+    id: "workday-hr",
+    name: "Workday People Ops",
+    deptId: "hr",
+    channel: "workday",
+    platform: "claude",
+    budget: 3200,
+    spent: 980,
+    protected: true,
+    status: "active",
+    x: 65,
+    y: 58,
     tickRate: 5,
+    settings: defaultSettings(600, 300),
+    recentFlags: [],
+  },
+  {
+    id: "ap-clerk",
+    name: "AP Payables Clerk",
+    deptId: "finance",
+    channel: "billcom",
+    platform: "claude",
+    budget: 25000,
+    spent: 9100,
+    protected: true,
+    status: "active",
+    x: 40,
+    y: 48,
+    beId: "procurebot",
+    tickRate: 28,
+    settings: defaultSettings(5000, 1500),
+    recentFlags: [
+      { id: "f6", at: "Today 08:02", label: "Vendor domain mismatch vs NetSuite", severity: "critical" },
+      { id: "f7", at: "Yesterday", label: "Invoice over mandate line", severity: "warn" },
+    ],
+  },
+  {
+    id: "expense-bot",
+    name: "Concur Expense Bot",
+    deptId: "finance",
+    channel: "concur",
+    platform: "chatgpt",
+    budget: 7000,
+    spent: 2450,
+    protected: true,
+    status: "active",
+    x: 68,
+    y: 62,
+    tickRate: 11,
+    settings: defaultSettings(1500, 500),
+    recentFlags: [],
+  },
+  {
+    id: "travel-booker",
+    name: "Expedia Travel Booker",
+    deptId: "ops",
+    channel: "expedia",
+    platform: "grok",
+    budget: 8000,
+    spent: 2340,
+    protected: false,
+    status: "idle",
+    x: 45,
+    y: 50,
+    beId: "travelbot",
+    tickRate: 12,
+    settings: defaultSettings(2000, 700),
+    recentFlags: [
+      { id: "f8", at: "Wed", label: "Hotel outside policy city", severity: "warn" },
+      { id: "f9", at: "Today 07:55", label: "Unprotected — spend rail refused card", severity: "critical" },
+    ],
+  },
+  {
+    id: "aws-buyer",
+    name: "AWS Cost Agent",
+    deptId: "it",
+    channel: "aws",
+    platform: "claude",
+    budget: 15000,
+    spent: 6200,
+    protected: true,
+    status: "active",
+    x: 38,
+    y: 48,
+    tickRate: 18,
+    settings: defaultSettings(3000, 1000),
+    recentFlags: [{ id: "f10", at: "Today 10:20", label: "New region spend anomaly", severity: "warn" }],
+  },
+  {
+    id: "saas-buyer",
+    name: "SaaS Renewal Agent",
+    deptId: "it",
+    channel: "notion-saas",
+    platform: "chatgpt",
+    budget: 5000,
+    spent: 1875,
+    protected: true,
+    status: "active",
+    x: 66,
+    y: 60,
+    tickRate: 6,
+    settings: defaultSettings(800, 350),
+    recentFlags: [],
+  },
+];
+
+/** Hub-style nodes for legacy map code — company view uses DEPTS instead. */
+export const INITIAL_FLEET: FleetNode[] = INITIAL_AGENTS.map((a) => ({
+  ...a,
+  dept: DEPTS.find((d) => d.id === a.deptId)?.name ?? a.deptId,
+  kind: "payment" as const,
+}));
+
+/** Fixed epoch offsets so SSR/prerender stays deterministic (no Date.now()). */
+const SEED_T0 = 1_735_000_000_000;
+
+export const SEED_PURCHASES: Purchase[] = [
+  {
+    id: "p1",
+    agentId: "meta-buyer",
+    merchant: "meta.com/ads",
+    amount: 420,
+    status: "approved",
+    at: SEED_T0 - 40000,
+  },
+  {
+    id: "p2",
+    agentId: "ap-clerk",
+    merchant: "acme-supplies.biz",
+    amount: 1280,
+    status: "held",
+    at: SEED_T0 - 90000,
+  },
+  {
+    id: "p3",
+    agentId: "aws-buyer",
+    merchant: "aws.amazon.com",
+    amount: 310,
+    status: "approved",
+    at: SEED_T0 - 120000,
+  },
+  {
+    id: "p4",
+    agentId: "greenhouse",
+    merchant: "greenhouse.io",
+    amount: 199,
+    status: "approved",
+    at: SEED_T0 - 180000,
+  },
+  {
+    id: "p5",
+    agentId: "travel-booker",
+    merchant: "giftcards-now.ru",
+    amount: 500,
+    status: "declined",
+    at: SEED_T0 - 220000,
   },
 ];
 
 export type ConnectorKind =
   | "claude"
   | "chatgpt"
+  | "grok"
   | "gmail"
   | "outlook"
   | "slack"
@@ -121,14 +391,21 @@ export type ConnectorKind =
   | "ramp"
   | "notion";
 
+export type ConnectorGroup =
+  | "Agent platforms"
+  | "Alert rails"
+  | "Money rails"
+  | "Work systems";
+
 export type UserConnector = {
   id: string;
   name: string;
   kind: ConnectorKind;
-  group: "Talk to Leash" | "Money movement" | "Reach people" | "Work OS";
+  group: ConnectorGroup;
   status: "connected" | "pending" | "off";
   protected: boolean;
   note: string;
+  useCase: string;
 };
 
 export const USER_CONNECTORS: UserConnector[] = [
@@ -136,90 +413,142 @@ export const USER_CONNECTORS: UserConnector[] = [
     id: "claude",
     name: "Claude",
     kind: "claude",
-    group: "Talk to Leash",
+    group: "Agent platforms",
     status: "connected",
     protected: true,
-    note: "Agent spend tools go through Leash first",
+    note: "Company Claude agents ask Leash before they buy",
+    useCase: "Central monitor for Anthropic-hosted spend agents — Meta Ads Buyer, AP Clerk, AWS Cost Agent.",
   },
   {
     id: "chatgpt",
     name: "ChatGPT",
     kind: "chatgpt",
-    group: "Talk to Leash",
+    group: "Agent platforms",
     status: "connected",
     protected: true,
-    note: "MCP bridge for payment actions",
+    note: "OpenAI agents route payment tools through Leash",
+    useCase: "MCP bridge so ChatGPT agents (LinkedIn Ads, Greenhouse, SaaS renewals) cannot pull a card alone.",
+  },
+  {
+    id: "grok",
+    name: "Grok",
+    kind: "grok",
+    group: "Agent platforms",
+    status: "pending",
+    protected: false,
+    note: "xAI agents join the same spend gate",
+    useCase: "Bring Grok travel & Google Ads agents onto one Protected rail with Claude and ChatGPT.",
   },
   {
     id: "gmail",
     name: "Gmail",
     kind: "gmail",
-    group: "Reach people",
+    group: "Alert rails",
     status: "connected",
     protected: false,
-    note: "Alert finance when something is held",
-  },
-  {
-    id: "outlook",
-    name: "Outlook",
-    kind: "outlook",
-    group: "Reach people",
-    status: "off",
-    protected: false,
-    note: "Same alerts for Outlook users",
+    note: "Email finance when Leash holds or freezes spend",
+    useCase: "Alert rail — CFO gets holds, freezes, and critical flags without living in the BO.",
   },
   {
     id: "slack",
     name: "Slack",
     kind: "slack",
-    group: "Reach people",
+    group: "Alert rails",
     status: "pending",
     protected: false,
-    note: "Exception channel for holds & freezes",
+    note: "#leash-exceptions for real-time holds",
+    useCase: "Alert rail — ops channel for approve/deny without leaving Slack.",
+  },
+  {
+    id: "outlook",
+    name: "Outlook",
+    kind: "outlook",
+    group: "Alert rails",
+    status: "off",
+    protected: false,
+    note: "Same alerts for Outlook shops",
+    useCase: "Alert rail — mirror Gmail holds into corporate Outlook inboxes.",
   },
   {
     id: "stripe",
     name: "Stripe",
     kind: "stripe",
-    group: "Money movement",
+    group: "Money rails",
     status: "connected",
     protected: true,
-    note: "Issuing / charges monitored",
+    note: "Issuing / charges only after Leash says yes",
+    useCase: "Money rail — single-use, merchant-locked cards minted only on Approve.",
   },
   {
     id: "ramp",
     name: "Ramp",
     kind: "ramp",
-    group: "Money movement",
+    group: "Money rails",
     status: "off",
     protected: false,
-    note: "Corporate card spend sync",
+    note: "Corporate card spend syncs into Leash",
+    useCase: "Money rail — Ramp cards stay inventory; Leash decides which agent charges land.",
   },
   {
     id: "netsuite",
     name: "NetSuite",
     kind: "netsuite",
-    group: "Work OS",
+    group: "Work systems",
     status: "off",
     protected: false,
-    note: "Budgets from ERP",
+    note: "Budgets & vendors from ERP",
+    useCase: "Source of truth for department wallets and vendor domains.",
   },
   {
     id: "quickbooks",
     name: "QuickBooks",
     kind: "quickbooks",
-    group: "Work OS",
+    group: "Work systems",
     status: "off",
     protected: false,
     note: "Books stay source of truth",
+    useCase: "Post approved agent spend back to the ledger.",
   },
   {
     id: "notion",
     name: "Notion",
     kind: "notion",
-    group: "Work OS",
+    group: "Work systems",
     status: "connected",
     protected: false,
-    note: "Policy docs agents can read",
+    note: "Policy docs agents may read",
+    useCase: "Travel & vendor policy pages Leash attaches as evidence — not agent self-report.",
   },
 ];
+
+export const CHANNEL_LABEL: Record<ChannelKind, string> = {
+  "meta-ads": "Meta Ads",
+  "linkedin-ads": "LinkedIn Ads",
+  "google-ads": "Google Ads",
+  greenhouse: "Greenhouse",
+  workday: "Workday",
+  billcom: "Bill.com",
+  concur: "Concur",
+  expedia: "Expedia",
+  aws: "AWS",
+  "notion-saas": "Notion",
+  hubspot: "HubSpot",
+};
+
+export function deptById(id: DeptId) {
+  return DEPTS.find((d) => d.id === id)!;
+}
+
+export function agentsInDept(agents: FleetAgent[], deptId: DeptId) {
+  return agents.filter((a) => a.deptId === deptId);
+}
+
+export function deptSpend(agents: FleetAgent[], deptId: DeptId) {
+  const list = agentsInDept(agents, deptId);
+  return {
+    spent: list.reduce((s, a) => s + a.spent, 0),
+    budget: list.reduce((s, a) => s + a.budget, 0),
+    protected: list.filter((a) => a.protected).length,
+    total: list.length,
+  };
+}

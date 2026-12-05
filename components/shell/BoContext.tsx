@@ -1,25 +1,56 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { INITIAL_FLEET, USER_CONNECTORS, type FleetNode, type UserConnector } from "@/lib/demo/fleet";
+import {
+  INITIAL_AGENTS,
+  SEED_PURCHASES,
+  USER_CONNECTORS,
+  type DeptId,
+  type FleetAgent,
+  type ProtectionSettings,
+  type Purchase,
+  type UserConnector,
+} from "@/lib/demo/fleet";
 
 export type CopilotMode = "docked" | "fullscreen" | "hidden";
+
+export type MapView =
+  | { level: "company" }
+  | { level: "dept"; deptId: DeptId };
 
 export type BoSelection =
   | { type: "none" }
   | { type: "agent"; id: string; name: string }
+  | { type: "dept"; id: DeptId; name: string }
   | { type: "connector"; id: string; name: string }
   | { type: "page"; name: string };
 
+export type ProtectModalState =
+  | null
+  | { agentId: string; intent: "protect" | "unprotect" }
+  | { agentId: string; intent: "settings" };
+
 type BoContextValue = {
-  fleet: FleetNode[];
-  setFleet: React.Dispatch<React.SetStateAction<FleetNode[]>>;
+  agents: FleetAgent[];
+  setAgents: React.Dispatch<React.SetStateAction<FleetAgent[]>>;
+  /** Alias for agents — legacy callers */
+  fleet: FleetAgent[];
+  setFleet: React.Dispatch<React.SetStateAction<FleetAgent[]>>;
+  purchases: Purchase[];
   connectors: UserConnector[];
   setConnectors: React.Dispatch<React.SetStateAction<UserConnector[]>>;
   selection: BoSelection;
   select: (s: BoSelection) => void;
+  mapView: MapView;
+  setMapView: React.Dispatch<React.SetStateAction<MapView>>;
   copilotMode: CopilotMode;
   setCopilotMode: React.Dispatch<React.SetStateAction<CopilotMode>>;
+  protectModal: ProtectModalState;
+  openProtectModal: (agentId: string, intent: "protect" | "unprotect" | "settings") => void;
+  closeProtectModal: () => void;
+  confirmProtectChange: (agentId: string, next: boolean) => void;
+  updateSettings: (agentId: string, settings: ProtectionSettings) => void;
+  /** Immediate toggle — prefer openProtectModal for UI */
   toggleProtected: (id: string) => void;
   connectModal: UserConnector | null;
   openConnect: (c: UserConnector) => void;
@@ -29,41 +60,101 @@ type BoContextValue = {
 
 const BoContext = createContext<BoContextValue | null>(null);
 
+const MERCHANTS = [
+  "meta.com/ads",
+  "linkedin.com/campaign",
+  "ads.google.com",
+  "aws.amazon.com",
+  "bill.com",
+  "expedia.com",
+  "greenhouse.io",
+  "hubspot.com",
+];
+
 export function BoProvider({ children }: { children: ReactNode }) {
-  const [fleet, setFleet] = useState<FleetNode[]>(INITIAL_FLEET);
+  const [agents, setAgents] = useState<FleetAgent[]>(INITIAL_AGENTS);
+  const [purchases, setPurchases] = useState<Purchase[]>(SEED_PURCHASES);
   const [connectors, setConnectors] = useState<UserConnector[]>(USER_CONNECTORS);
   const [selection, setSelection] = useState<BoSelection>({ type: "page", name: "Home" });
+  const [mapView, setMapView] = useState<MapView>({ level: "company" });
   const [copilotMode, setCopilotMode] = useState<CopilotMode>("docked");
   const [connectModal, setConnectModal] = useState<UserConnector | null>(null);
+  const [protectModal, setProtectModal] = useState<ProtectModalState>(null);
 
-  // Live-ticking spend for protected active agents
+  // Live spend + purchase registry + light agent drift
   useEffect(() => {
     const t = setInterval(() => {
-      setFleet((prev) =>
-        prev.map((n) => {
-          if (n.kind === "hub" || !n.protected || n.status !== "active" || n.tickRate <= 0) return n;
-          const next = Math.min(n.budget * 0.98, n.spent + n.tickRate * (0.4 + Math.random()));
-          return { ...n, spent: Math.round(next) };
-        }),
-      );
-    }, 2200);
+      setAgents((prev) => {
+        const next = prev.map((n) => {
+          let row = n;
+          if (n.protected && n.status === "active" && n.tickRate > 0) {
+            const add = n.tickRate * (0.35 + Math.random());
+            const spent = Math.min(n.budget * 0.98, n.spent + add);
+            row = { ...n, spent: Math.round(spent) };
+          }
+          const jitter = (Math.random() - 0.5) * 0.6;
+          return {
+            ...row,
+            x: Math.min(88, Math.max(12, row.x + jitter)),
+            y: Math.min(86, Math.max(18, row.y + jitter * 0.8)),
+          };
+        });
+
+        const active = next.filter((a) => a.protected && a.status === "active");
+        if (active.length && Math.random() > 0.45) {
+          const agent = active[Math.floor(Math.random() * active.length)]!;
+          const amount = Math.round(40 + Math.random() * 480);
+          const roll = Math.random();
+          const status: Purchase["status"] =
+            roll > 0.97 ? "declined" : roll > 0.9 ? "held" : "approved";
+          const row: Purchase = {
+            id: `p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            agentId: agent.id,
+            merchant: MERCHANTS[Math.floor(Math.random() * MERCHANTS.length)]!,
+            amount,
+            status,
+            at: Date.now(),
+          };
+          setPurchases((p) => [row, ...p].slice(0, 40));
+        }
+
+        return next;
+      });
+    }, 2400);
     return () => clearInterval(t);
   }, []);
 
   const select = useCallback((s: BoSelection) => setSelection(s), []);
 
-  const toggleProtected = useCallback((id: string) => {
-    setFleet((prev) => {
-      const next = prev.map((n) => {
-        if (n.id !== id || n.kind === "hub") return n;
-        const protectedNext = !n.protected;
-        return { ...n, protected: protectedNext, status: protectedNext ? ("active" as const) : ("idle" as const) };
-      });
-      const node = next.find((n) => n.id === id);
-      if (node) setSelection({ type: "agent", id, name: node.name });
-      return next;
-    });
+  const openProtectModal = useCallback((agentId: string, intent: "protect" | "unprotect" | "settings") => {
+    setProtectModal({ agentId, intent });
   }, []);
+  const closeProtectModal = useCallback(() => setProtectModal(null), []);
+
+  const confirmProtectChange = useCallback((agentId: string, next: boolean) => {
+    setAgents((prev) => {
+      const updated = prev.map((n) =>
+        n.id === agentId
+          ? { ...n, protected: next, status: next ? ("active" as const) : ("idle" as const) }
+          : n,
+      );
+      const node = updated.find((n) => n.id === agentId);
+      if (node) setSelection({ type: "agent", id: agentId, name: node.name });
+      return updated;
+    });
+    setProtectModal(null);
+  }, []);
+
+  const updateSettings = useCallback((agentId: string, settings: ProtectionSettings) => {
+    setAgents((prev) => prev.map((n) => (n.id === agentId ? { ...n, settings } : n)));
+    setProtectModal(null);
+  }, []);
+
+  const toggleProtected = useCallback((id: string) => {
+    const agent = agents.find((a) => a.id === id);
+    if (!agent) return;
+    openProtectModal(id, agent.protected ? "unprotect" : "protect");
+  }, [agents, openProtectModal]);
 
   const openConnect = useCallback((c: UserConnector) => setConnectModal(c), []);
   const closeConnect = useCallback(() => setConnectModal(null), []);
@@ -76,14 +167,24 @@ export function BoProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo(
     () => ({
-      fleet,
-      setFleet,
+      agents,
+      setAgents,
+      fleet: agents,
+      setFleet: setAgents,
+      purchases,
       connectors,
       setConnectors,
       selection,
       select,
+      mapView,
+      setMapView,
       copilotMode,
       setCopilotMode,
+      protectModal,
+      openProtectModal,
+      closeProtectModal,
+      confirmProtectChange,
+      updateSettings,
       toggleProtected,
       connectModal,
       openConnect,
@@ -91,11 +192,18 @@ export function BoProvider({ children }: { children: ReactNode }) {
       completeConnect,
     }),
     [
-      fleet,
+      agents,
+      purchases,
       connectors,
       selection,
+      mapView,
       copilotMode,
+      protectModal,
       select,
+      openProtectModal,
+      closeProtectModal,
+      confirmProtectChange,
+      updateSettings,
       toggleProtected,
       connectModal,
       openConnect,

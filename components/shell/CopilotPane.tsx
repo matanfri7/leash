@@ -12,7 +12,7 @@ export default function CopilotPane() {
   const [msgs, setMsgs] = useState<Msg[]>([
     {
       role: "assistant",
-      text: "Hi — I’m Leash. Click a budget on the map or ask me to protect agents and run a spend test.",
+      text: "Hi — I’m Leash. Enter a department on the map, protect agents, or ask me what’s unprotected.",
       provider: "demo",
     },
   ]);
@@ -35,10 +35,9 @@ export default function CopilotPane() {
     setBusy(true);
     try {
       const fleetSummary = fleet
-        .filter((n) => n.kind !== "hub")
         .map(
           (n) =>
-            `${n.name}: protected=${n.protected} spent=${n.spent}/${n.budget} dept=${n.dept}`,
+            `${n.name}: protected=${n.protected} spent=${n.spent}/${n.budget} dept=${n.deptId} platform=${n.platform}`,
         )
         .join("; ");
       const res = await fetch("/api/copilot", {
@@ -64,11 +63,9 @@ export default function CopilotPane() {
   if (copilotMode === "hidden") return null;
 
   const watching =
-    selection.type === "agent"
+    selection.type === "agent" || selection.type === "dept" || selection.type === "connector"
       ? selection.name
-      : selection.type === "connector"
-        ? selection.name
-        : "Ready when you are";
+      : "Ready when you are";
 
   const panel = (
     <div

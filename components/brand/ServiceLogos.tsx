@@ -23,6 +23,13 @@ export function ServiceLogo({ kind, size = 28 }: { kind: ConnectorKind; size?: n
           />
         </svg>
       );
+    case "grok":
+      return (
+        <svg width={s} height={s} viewBox="0 0 32 32" aria-hidden>
+          <rect width="32" height="32" rx="8" fill="#111" />
+          <path d="M9 22V10h5.5c3 0 5 1.6 5 4.2 0 1.7-.8 3-2.2 3.7L22 22h-3.4l-3.8-4.2H12.5V22H9zm3.5-7.2h1.8c1.2 0 1.9-.6 1.9-1.5s-.7-1.5-1.9-1.5h-1.8v3z" fill="#fff" />
+        </svg>
+      );
     case "gmail":
       return (
         <svg width={s} height={s} viewBox="0 0 32 32" aria-hidden>

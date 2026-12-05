@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import LeashLogo from "@/components/brand/LeashLogo";
+import ProtectModal from "@/components/ProtectModal";
 import CopilotPane, { FloatingComposer } from "./CopilotPane";
 import { BoProvider, useBo } from "./BoContext";
 import ConnectModal from "@/components/connectors/ConnectModal";
@@ -28,8 +29,8 @@ function ShellChrome({
   if (pathname.startsWith("/m/")) return <>{children}</>;
 
   return (
-    <div className="flex min-h-full flex-1 bg-[var(--leash-canvas)]">
-      <aside className="sticky top-0 flex h-screen w-[220px] shrink-0 flex-col border-r border-[var(--leash-border)] bg-white px-3 py-4">
+    <div className="flex h-screen min-h-0 flex-1 overflow-hidden bg-[var(--leash-canvas)]">
+      <aside className="flex h-full w-[220px] shrink-0 flex-col border-r border-[var(--leash-border)] bg-white px-3 py-4">
         <Link
           href="/"
           className="mb-6 flex items-center gap-2 px-2"
@@ -63,13 +64,14 @@ function ShellChrome({
         </div>
       </aside>
 
-      <div className="relative flex min-w-0 flex-1">
+      <div className="relative flex min-h-0 min-w-0 flex-1">
         {copilotMode !== "fullscreen" && (
-          <main className="min-w-0 flex-1 overflow-auto pb-24">{children}</main>
+          <main className="min-h-0 min-w-0 flex-1 overflow-auto">{children}</main>
         )}
         <CopilotPane />
         <FloatingComposer />
         <ConnectModal />
+        <ProtectModal />
       </div>
     </div>
   );

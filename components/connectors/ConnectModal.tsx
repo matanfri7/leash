@@ -53,7 +53,10 @@ export default function ConnectModal() {
 
         {step === "auth" ? (
           <div className="mt-6 space-y-3">
-            <div className="rounded-[12px] bg-[var(--leash-canvas)] p-3 text-xs text-[var(--leash-muted)]">
+            <div className="rounded-[12px] bg-[var(--leash-canvas)] p-3 text-xs leading-relaxed text-[var(--leash-navy)]">
+              {connectModal.useCase}
+            </div>
+            <div className="rounded-[12px] border border-[var(--leash-border)] p-3 text-xs text-[var(--leash-muted)]">
               Permissions: read account · send spend requests through Leash · receive hold alerts
             </div>
             <button
