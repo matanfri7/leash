@@ -53,8 +53,8 @@ export default function AgentOrchard() {
   const deptCards = DEPTS.map((d) => ({ dept: d, stats: deptSpend(fleet, d.id) }));
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-4 p-5">
-      <header className="flex flex-wrap items-end justify-between gap-3">
+    <div className="flex h-full min-h-0 flex-col gap-4 overflow-hidden p-5 pb-24">
+      <header className="flex shrink-0 flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-sm text-[var(--leash-muted)]">{COMPANY.name}</p>
           <h1 className="text-3xl font-bold tracking-tight text-[var(--leash-navy)]">Who can spend today?</h1>
@@ -185,7 +185,7 @@ function DeptView({
   }, [agents, purchases]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2 overflow-hidden p-4 pb-24">
+    <div className="flex h-full min-h-0 flex-col gap-2 overflow-hidden p-4 pb-20">
       <header className="flex shrink-0 flex-wrap items-center gap-2">
         <button
           type="button"

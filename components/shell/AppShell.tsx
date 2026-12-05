@@ -66,9 +66,9 @@ function ShellChrome({
         </div>
       </aside>
 
-      <div className="relative flex min-h-0 min-w-0 flex-1">
+      <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
         {copilotMode !== "fullscreen" && (
-          <main className="min-h-0 min-w-0 flex-1 overflow-auto">{children}</main>
+          <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{children}</main>
         )}
         {/* Revnu: FloatingComposer = pill + sheet; CopilotPane = maximized only */}
         <FloatingComposer />

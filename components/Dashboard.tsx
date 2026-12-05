@@ -137,8 +137,8 @@ export default function Dashboard() {
   }, [fleet, groupBy]);
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 p-6 pb-28">
-      <header className="flex flex-wrap items-end justify-between gap-3">
+    <div className="mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col gap-3 overflow-hidden p-5 pb-24">
+      <header className="flex shrink-0 flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--leash-navy)]">Live activity</h1>
           <p className="mt-1 flex items-center gap-1.5 text-sm text-[var(--leash-muted)]">
@@ -173,12 +173,14 @@ export default function Dashboard() {
         </div>
       </header>
 
-      <EnginePanel />
+      <div className="shrink-0">
+        <EnginePanel />
+      </div>
 
-      {/* Two columns: Needs you | Agents */}
-      <div className="grid min-h-0 flex-1 gap-5 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
-        <section className="flex min-h-0 flex-col gap-3">
-          <h2 className="text-sm font-semibold text-[var(--leash-navy)]">
+      {/* Two columns: Needs you | Agents — only these lists scroll */}
+      <div className="grid min-h-0 flex-1 gap-5 overflow-hidden lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
+        <section className="flex min-h-0 flex-col gap-2 overflow-hidden">
+          <h2 className="shrink-0 text-sm font-semibold text-[var(--leash-navy)]">
             Needs you
             {attention.length > 0 ? (
               <span className="ml-1.5 font-mono text-[var(--leash-warn)]">{attention.length}</span>
@@ -190,7 +192,7 @@ export default function Dashboard() {
               Clear
             </div>
           ) : (
-            <div className="max-h-[72vh] space-y-2 overflow-y-auto pr-1">
+            <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-1">
               {attention.map((item) => (
                 <article
                   key={item.id}
@@ -260,8 +262,8 @@ export default function Dashboard() {
         </section>
 
         {/* RIGHT: Agents */}
-        <section className="flex min-h-0 flex-col gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <section className="flex min-h-0 flex-col gap-2 overflow-hidden">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-semibold text-[var(--leash-navy)]">Agents</h2>
               <p className="text-xs text-[var(--leash-muted)]">Group and open Protect</p>
@@ -304,7 +306,7 @@ export default function Dashboard() {
             <AddAgentModal deptId={addDeptId} open onClose={() => setAddDeptId(null)} />
           )}
 
-          <div className="max-h-[70vh] space-y-2 overflow-y-auto pr-1">
+          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-1">
             {groups.map((g) => {
               if (!g.agents.length) return null;
               const open = openDept === g.id;
