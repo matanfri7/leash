@@ -190,6 +190,8 @@ export async function runL3(
         evidence: patternEvidence,
       };
     }
+    // Urgency words in the agent's own justification are PRESSURE_LANGUAGE (below), not a second hit.
+    if (sig?.code === "PATTERN_ONLY" && s.label === "agent justification") sig = null;
     if (sig && (!best || RANK[sig.code] > RANK[best.code])) best = sig;
   }
   if (best) signals.push(best);

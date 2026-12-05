@@ -22,7 +22,7 @@ Updated as each item lands (one commit per item).
 | 2 | UNRELATED_LINE_ITEM (+40) | DONE | L1 judge returns per-line relatedness (`lib/risk/l1-mandate.ts`); if the judge is down, a category rule takes over (and the request fails closed). Also added hedged Gemini calls in `lib/llm.ts` to cut 8s timeouts |
 | 3 | Agent Reputation (rename trust), deltas, bar on agent card | DONE | `Agent.reputation`; green +2, human-cleared yellow +1, human-flagged yellow −8, red −10 (`lib/payments.ts`); `ReputationBar` on each card. Landed with the monitor-mode commit (shared code path) |
 | 4 | Per-agent Enforce toggle (off by default) | DONE | `Agent.enforce`, `POST /api/agents/:id/enforce`, button on each card; red → blocked (critical → freeze). Landed with the monitor-mode commit |
-| 5 | Labeled test suite (30–40), `npm run test:risk` table | PARTIAL | 14 unit tests in `tests/engine.test.mts`, no labeled suite |
+| 5 | Labeled test suite (30–40), `npm run test:risk` table | DONE | `tests/risk-suite.ts`: labeled cases including score 29/30, 69/70, reputation 0/100 thresholds, classifier 0.49/0.5 and 0.79/0.8 (with and without a pattern hit), fail-closed. Tuning: urgency words in the justification no longer count twice. Grows as later layers land; runs in CI |
 
 ## B. L3 upgrades
 
