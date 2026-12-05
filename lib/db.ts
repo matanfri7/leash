@@ -48,6 +48,7 @@ export async function getDb(): Promise<Db> {
 export async function cols() {
   const db = await getDb();
   return {
+    db,
     agents: db.collection<Agent>("agents"),
     mandates: db.collection<Mandate>("mandates"),
     requests: db.collection<PaymentRequest>("payment_requests"),

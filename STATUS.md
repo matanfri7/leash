@@ -37,7 +37,7 @@ Updated as each item lands (one commit per item).
 | # | Item | Status | Notes |
 |---|---|---|---|
 | 9 | Cognee fleet memory + panel | DONE (mock fallback) | `lib/integrations/cognee.ts` (Cognee Cloud `/api/v1/remember` + `/api/v1/recall`, X-Api-Key) and `lib/fleet-memory.ts`. Every red request is remembered (agent, domain, imitated brand, injected text, cart, signals). Each request is recalled by domain / brand / page injection text → KNOWN_FRAUD_PATTERN: critical for the same domain or same injected text, +45 for a related pattern. Evidence "Seen by <agent> at <time>". Dashboard "Fleet memory" panel, `/api/fleet-memory`. **Fallback:** `COGNEE_API_KEY` / `COGNEE_BASE_URL` are not set on this machine, so it runs on the MongoDB mirror `fraud_incidents` (written in every mode); the panel shows "mirror-only". Scenario 4 added |
-| 10 | You.com merchant reputation + cache + Check merchant | TODO | |
+| 10 | You.com merchant reputation + cache + Check merchant | DONE | `lib/integrations/youcom.ts` (POST ydc-index.io/v1/search, X-API-Key) + `lib/reputation.ts`: L2 enricher for domains outside the registry. "<domain> scam" + "<domain> reviews fraud" → Gemini verdict (results in `<untrusted>`) → BAD_REPUTATION +30 with source URLs. Cached in `merchant_reputation` (TTL index 24h on `checkedAt`). Fixtures for `.test` domains (labeled "[demo fixture]"). Dashboard "Check merchant" (`POST /api/reputation`) does a live lookup; verified live on a real domain |
 | 11 | Change Streams → SSE `/api/stream` | TODO | Dashboard polls every 1s |
 | 12 | Atlas Vector Search with local MiniLM embeddings | TODO | |
 | 13 | Aggregation pipelines for stats | TODO | Stats computed in JS |

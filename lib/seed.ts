@@ -142,6 +142,7 @@ export async function seedDemo(c: Collections) {
     c.alerts.deleteMany({}),
     c.merchants.deleteMany({}),
     c.incidents.deleteMany({}),
+    c.db.collection("merchant_reputation").deleteMany({ mode: { $ne: "live" } }), // keep real lookups (24h TTL)
   ]);
   await c.agents.insertMany(demoAgents());
   await c.mandates.insertMany(demoMandates());
@@ -155,6 +156,7 @@ export async function seedDemo(c: Collections) {
     c.incidents.createIndex({ injectionHashes: 1 }),
     c.incidents.createIndex({ brand: 1 }),
     c.incidents.createIndex({ at: -1 }),
+    c.db.collection("merchant_reputation").createIndex({ checkedAt: 1 }, { expireAfterSeconds: 24 * 3600 }),
   ]);
   return {
     agents: 3,

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Agent, Alert, PaymentRequest } from "@/lib/types";
 import { CartTable } from "./CartTable";
+import { CheckMerchant } from "./CheckMerchant";
 import { FleetMemoryPanel } from "./FleetMemoryPanel";
 import { COLOR_DOT, money, ReputationBar, ScorePill, SignalList, StatusBadge, timeOf, useAction, yellowAt } from "./ui";
 
@@ -352,6 +353,8 @@ export default function Dashboard() {
           </div>
 
           <FleetMemoryPanel tick={Math.floor(tick / 3)} />
+
+          <CheckMerchant />
 
           <div>
             <h2 className="mb-3 px-1 text-xs font-semibold uppercase tracking-wider text-slate-400">Alerts</h2>
