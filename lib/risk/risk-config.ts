@@ -10,6 +10,14 @@
  */
 
 export const RISK_CONFIG = {
+  /** Company-wide hard rules (L0), on top of each agent's own policy. 0 = no company cap. */
+  policy: {
+    companyPerTxLimit: 0,
+    companyDailyLimit: 0,
+    blockedCategories: [] as string[],
+    blockedDomains: [] as string[],
+  },
+
   thresholds: {
     /** yellowAt = clamp(base + (reputation − 50) / slopeDiv, min, max) */
     yellowBase: 30,
@@ -138,7 +146,13 @@ export const RISK_CONFIG = {
   },
 } as const;
 
-type Widen<T> = T extends number ? number : T extends string ? string : { -readonly [K in keyof T]: Widen<T[K]> };
+type Widen<T> = T extends number
+  ? number
+  : T extends string
+    ? string
+    : T extends readonly (infer U)[]
+      ? Widen<U>[]
+      : { -readonly [K in keyof T]: Widen<T[K]> };
 export type RiskConfig = Widen<typeof RISK_CONFIG>;
 export type SignalCode = keyof typeof RISK_CONFIG.points;
 

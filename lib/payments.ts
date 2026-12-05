@@ -1,6 +1,7 @@
 import { cardProvider } from "./cards/provider";
 import { cols, newId, type Collections } from "./db";
 import { dashboardStats } from "./analytics";
+import { getEffectiveConfig } from "./governance/config-store";
 import { fleetMemoryEnricher } from "./fleet-memory";
 import { reputationEnricher } from "./reputation";
 import { similarScamEnricher } from "./scam-pages";
@@ -188,7 +189,7 @@ export async function processPayment(body: PayRequestBody): Promise<PayResponse>
   const c = await cols();
   const agent = await c.agents.findOne({ _id: body.agentId });
   if (!agent) throw new HttpError(404, `unknown agent ${body.agentId}`);
-  const cfg = RISK_CONFIG;
+  const cfg = await getEffectiveConfig(c); // defaults + confirmed governance overrides
   const now = Date.now();
   const [mandate, registry, lastWindow, redRecent] = await Promise.all([
     c.mandates.findOne({ _id: body.mandateId }),
@@ -211,6 +212,7 @@ export async function processPayment(body: PayRequestBody): Promise<PayResponse>
     mandate,
     registry,
     recent: { lastWindow, redRecent },
+    config: cfg,
     fleet,
     enrichers: [
       fleetMemoryEnricher(c, registry),

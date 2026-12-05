@@ -125,7 +125,7 @@ export async function evaluate(input: EngineInput): Promise<RiskResult> {
 
   // Every layer runs, so the dashboard always shows the full "why".
   const layers: Promise<LayerOut>[] = [
-    coreLayer("L0", "Policy check", cfg, () => runL0(req, agent, mandate)),
+    coreLayer("L0", "Policy check", cfg, () => runL0(req, agent, mandate, new Date(), cfg)),
     coreLayer("L2", "Merchant check", cfg, () => runL2(req, agent, registry, cfg)),
     l3Layer(req, mandate, suspiciousMerchant, cfg, classify, (p) => (provenance = p)),
     coreLayer("L4", "Behavior check", cfg, () => runL4(req, agent, recent, cfg)),

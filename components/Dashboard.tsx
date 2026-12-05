@@ -8,6 +8,7 @@ import { CartTable } from "./CartTable";
 import { CheckMerchant } from "./CheckMerchant";
 import { FleetMemoryPanel } from "./FleetMemoryPanel";
 import { FleetView } from "./FleetView";
+import { Governance } from "./Governance";
 import { COLOR_DOT, money, ReputationBar, ScorePill, SignalList, StatusBadge, timeOf, useAction, yellowAt } from "./ui";
 
 type AgentCard = Omit<Agent, "history"> & {
@@ -28,7 +29,7 @@ export default function Dashboard() {
   const seen = useRef<Set<string> | null>(null);
   const [tick, setTick] = useState(0);
   const [transport, setTransport] = useState("connecting…");
-  const [tab, setTab] = useState<"live" | "fleet">("live");
+  const [tab, setTab] = useState<"live" | "fleet" | "governance">("live");
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const action = useAction();
 
@@ -158,6 +159,7 @@ export default function Dashboard() {
           [
             ["live", "Live"],
             ["fleet", "Fleet view"],
+            ["governance", "Governance"],
           ] as const
         ).map(([k, label]) => (
           <button
@@ -171,6 +173,7 @@ export default function Dashboard() {
       </nav>
 
       {tab === "fleet" && <FleetView tick={Math.floor(tick / 2)} />}
+      {tab === "governance" && <Governance tick={Math.floor(tick / 5)} />}
 
       {tab === "live" && feed && (feed.stats.spendPerAgent.length > 0 || feed.stats.topRiskyMerchants.length > 0) && (
         <div className="grid gap-3 md:grid-cols-2">

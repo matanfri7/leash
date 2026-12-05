@@ -70,7 +70,7 @@ Updated as each item lands (one commit per item).
 
 | # | Item | Status | Notes |
 |---|---|---|---|
-| 28 | Plain-English policy → risk-config rules (diff + confirm) | TODO | |
+| 28 | Plain-English policy → risk-config rules (diff + confirm) | DONE | `lib/governance/policy.ts` + Dashboard "Governance" tab. Gemini (policy in `<untrusted>`) maps sentences onto an allow-list of config paths (company per-tx / daily caps, blocked categories / domains, thresholds, windows, every signal's points); each change is range-checked and shown as a from → to diff with the quoted sentence; unsupported sentences are listed. Applying requires `{confirm: true}` (refused otherwise) and writes overrides to `settings` (`lib/governance/config-store.ts`), merged onto the defaults per request. Company policy is enforced in L0. Rules-based fallback when Gemini is unavailable. Verified live: "$800 per purchase" → OVER_TX_LIMIT (company policy) |
 | 29 | Tamper-evident audit log + Verify | TODO | |
 
 ## G. Demo scenarios (`--scripted`)

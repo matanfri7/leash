@@ -1,4 +1,5 @@
 import type { Agent, IntentMandate, PayRequestBody, Signal } from "../types";
+import { RISK_CONFIG, type RiskConfig } from "./risk-config";
 
 function startOfToday(): Date {
   const d = new Date();
@@ -19,6 +20,7 @@ export function runL0(
   agent: Agent,
   mandate: IntentMandate | null,
   now = new Date(),
+  cfg: RiskConfig = RISK_CONFIG as RiskConfig,
 ): Signal[] {
   const out: Signal[] = [];
   const s = (code: string, message: string, evidence?: string, itemIndex?: number): Signal => ({
@@ -41,10 +43,23 @@ export function runL0(
     out.push(s("NO_ACTIVE_MANDATE", `Intent Mandate expired at ${new Date(mandate.expiresAt).toISOString()}.`));
   }
 
-  const { policy } = agent;
+  // Agent policy, tightened by company-wide policy (governance, F28).
+  const company = cfg.policy;
+  const perTx = company.companyPerTxLimit > 0 ? Math.min(agent.policy.perTxLimit, company.companyPerTxLimit) : agent.policy.perTxLimit;
+  const daily = company.companyDailyLimit > 0 ? Math.min(agent.policy.dailyLimit, company.companyDailyLimit) : agent.policy.dailyLimit;
+  const policy = {
+    ...agent.policy,
+    perTxLimit: perTx,
+    dailyLimit: daily,
+    blockedCategories: [...agent.policy.blockedCategories, ...company.blockedCategories],
+    blockedDomains: [...agent.policy.blockedDomains, ...company.blockedDomains],
+  };
   if (req.amount > policy.perTxLimit) {
     out.push(
-      s("OVER_TX_LIMIT", `$${req.amount} exceeds the per-transaction limit of $${policy.perTxLimit}.`),
+      s(
+        "OVER_TX_LIMIT",
+        `$${req.amount} exceeds the per-transaction limit of $${policy.perTxLimit}${perTx < agent.policy.perTxLimit ? " (company policy)" : ""}.`,
+      ),
     );
   }
 

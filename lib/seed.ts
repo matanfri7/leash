@@ -203,6 +203,8 @@ export async function seedDemo(c: Collections) {
     c.db.collection("subscriptions").deleteMany({}),
     c.db.collection("merchant_status").deleteMany({}),
     c.db.collection("departments").deleteMany({}),
+    c.db.collection("settings").deleteMany({ _id: "risk_config" as never }),
+    c.db.collection("policy_proposals").deleteMany({}),
   ]);
   await c.agents.insertMany(demoAgents());
   await c.mandates.insertMany(demoMandates());
