@@ -17,22 +17,7 @@ const PLATFORM_TINT: Record<AgentPlatform, string> = {
   grok: "bg-[#efe9ff] text-[#6d28d9]",
 };
 
-const HOLD_REASONS = [
-  "Over daily pacing vs mandate",
-  "New merchant domain, needs human eyes",
-  "Amount above review threshold",
-  "Vendor mismatch vs NetSuite",
-  "Lookalike domain risk",
-];
-
 type GroupBy = "dept" | "platform";
-
-function holdReason(id: string, merchant: string): string {
-  let h = 0;
-  for (let i = 0; i < id.length; i++) h = (h + id.charCodeAt(i) * (i + 1)) % 997;
-  if (merchant.includes("lookalike") || merchant.includes(".ru")) return "Lookalike / risky domain";
-  return HOLD_REASONS[h % HOLD_REASONS.length]!;
-}
 
 type ConfirmDecide = {
   id: string;
@@ -49,7 +34,7 @@ export default function Dashboard() {
   const [decideConfirm, setDecideConfirm] = useState<ConfirmDecide | null>(null);
   const action = useAction();
 
-  /** Unified Needs you queue: held payments + critical/warn signals, critical first */
+  /** Needs you: payment holds + turn-on Protect, plain English only */
   const attention = useMemo(() => {
     type Item =
       | {
@@ -60,24 +45,14 @@ export default function Dashboard() {
           amount: number;
           merchant: string;
           at: number;
-          happened: string;
-          why: string;
-          doNext: string;
-          overBudget: number;
-          overReview: number;
-          remaining: number;
-          reviewLimit: number;
-          budget: number;
+          line: string;
         }
       | {
-          kind: "signal";
+          kind: "protect";
           id: string;
           priority: number;
           agent: FleetAgent;
-          severity: "critical" | "warn";
-          happened: string;
-          why: string;
-          doNext: string;
+          line: string;
           at: string;
         };
 
@@ -91,12 +66,17 @@ export default function Dashboard() {
         const reviewLimit = agent?.settings.requireReviewAbove ?? 0;
         const overBudget = Math.max(0, Math.round(p.amount - remaining));
         const overReview = Math.max(0, Math.round(p.amount - reviewLimit));
+        const over = Math.max(overBudget, overReview);
         const critical =
           p.amount >= 500 ||
-          overBudget > 0 ||
+          over > 0 ||
           /lookalike|\.ru|giftcard/i.test(p.merchant) ||
           !!agent?.recentFlags.some((f) => f.severity === "critical");
-        const reason = holdReason(p.id, p.merchant);
+        const who = agent?.name ?? "An agent";
+        const line =
+          over > 0
+            ? `${who} wants to spend ${money(p.amount)} at ${p.merchant}, ${money(over)} over their limit.`
+            : `${who} wants to spend ${money(p.amount)} at ${p.merchant}. Waiting on you.`;
         return {
           kind: "held" as const,
           id: p.id,
@@ -105,14 +85,7 @@ export default function Dashboard() {
           amount: p.amount,
           merchant: p.merchant,
           at: p.at,
-          happened: `${agent?.name ?? "An agent"} tried to spend ${money(p.amount)} at ${p.merchant}.`,
-          why: `${reason}. Until you decide, the charge stays on hold.`,
-          doNext: "Approve to let it clear, or Deny to block it.",
-          overBudget,
-          overReview,
-          remaining: Math.round(remaining),
-          reviewLimit,
-          budget,
+          line,
         };
       });
 
@@ -121,42 +94,39 @@ export default function Dashboard() {
         .filter((f) => f.severity === "critical" || f.severity === "warn")
         .map((f) => {
           const critical = f.severity === "critical";
-          const why =
-            critical
-              ? "This can burn budget or bypass Leash if Protect is weak."
-              : "Worth a quick Protect check before it becomes a hold.";
+          const line = a.protected
+            ? `${a.name} is spending in a risky way. Check Protect.`
+            : `${a.name} can spend freely. Turn on Protect.`;
           return {
-            kind: "signal" as const,
+            kind: "protect" as const,
             id: `${a.id}-${f.id}`,
-            priority: critical ? 0 : 3,
+            priority: a.protected ? (critical ? 2 : 4) : critical ? 1 : 3,
             agent: a,
-            severity: f.severity as "critical" | "warn",
-            happened: `${a.name}: ${f.label}`,
-            why,
-            doNext: a.protected ? "Open Protect settings to tighten limits." : "Turn on Protect for this agent.",
+            line,
             at: f.at,
           };
         }),
     );
 
-    // One signal per agent max (prefer critical), then held
+    // One Protect card per agent max (prefer unprotected / higher priority)
     const seenAgent = new Set<string>();
-    const uniqueSignals = signalItems
+    const uniqueProtect = signalItems
       .sort((a, b) => a.priority - b.priority)
       .filter((s) => {
-        if (s.kind !== "signal") return true;
+        if (s.kind !== "protect") return true;
         if (seenAgent.has(s.agent.id)) return false;
         seenAgent.add(s.agent.id);
         return true;
       });
 
-    return [...heldItems, ...uniqueSignals]
+    return [...heldItems, ...uniqueProtect]
       .sort((a, b) => a.priority - b.priority)
       .slice(0, 8);
   }, [purchases, fleet]);
 
   const protectedN = fleet.filter((a) => a.protected).length;
   const heldN = attention.filter((a) => a.kind === "held").length;
+  const protectN = attention.filter((a) => a.kind === "protect").length;
 
   const groups = useMemo(() => {
     if (groupBy === "platform") {
@@ -220,81 +190,41 @@ export default function Dashboard() {
               Needs you{" "}
               {attention.length > 0 && (
                 <span className="text-[var(--leash-warn)]">
-                  ({heldN} held{attention.length > heldN ? ` · ${attention.length - heldN} alerts` : ""})
+                  ({heldN ? `${heldN} payment${heldN === 1 ? "" : "s"}` : ""}
+                  {heldN && protectN ? " · " : ""}
+                  {protectN ? `${protectN} Protect` : ""})
                 </span>
               )}
             </h2>
-            <p className="text-xs text-[var(--leash-muted)]">Held payments and Protect alerts</p>
+            <p className="text-xs text-[var(--leash-muted)]">Payment holds or turn on Protect</p>
           </div>
 
           {!attention.length ? (
             <div className="rounded-[14px] border border-dashed border-[var(--leash-border)] bg-white p-5 text-sm text-[var(--leash-muted)]">
               <p className="font-medium text-[var(--leash-navy)]">You&apos;re clear</p>
               <p className="mt-1 text-xs leading-relaxed">
-                Held payments and serious Protect warnings show up here. Approve, Deny, or open Protect when
-                something needs a human.
+                Payments waiting for you, and agents that need Protect, show up here.
               </p>
             </div>
           ) : (
-            <div className="max-h-[72vh] space-y-3 overflow-y-auto pr-1">
+            <div className="max-h-[72vh] space-y-2.5 overflow-y-auto pr-1">
               {attention.map((item) => {
-                const isCritical = item.priority === 0;
                 if (item.kind === "held") {
                   return (
                     <article
                       key={item.id}
-                      className={`rounded-[14px] bg-white p-4 shadow-sm ring-1 ${
-                        isCritical ? "ring-rose-200" : "ring-amber-200/80"
-                      }`}
+                      className="rounded-[14px] bg-white p-4 shadow-sm ring-1 ring-amber-200/80"
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                            isCritical ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-800"
-                          }`}
-                        >
-                          {isCritical ? "Critical hold" : "Hold"}
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-900">
+                          Payment hold
                         </span>
                         <span className="font-mono text-[10px] text-[var(--leash-muted)]">{timeOf(item.at)}</span>
                       </div>
-                      <p className="mt-2 text-sm font-semibold text-[var(--leash-navy)]">{item.happened}</p>
-                      <p className="mt-1 text-xs leading-relaxed text-[var(--leash-muted)]">{item.why}</p>
-
-                      <div className="mt-3 space-y-1.5 rounded-[10px] bg-[var(--leash-canvas)] px-3 py-2.5 text-xs">
-                        <div className="flex justify-between gap-2">
-                          <span className="text-[var(--leash-muted)]">Mandate remaining</span>
-                          <span className="font-mono font-semibold text-[var(--leash-navy)]">
-                            {money(item.remaining)} of {money(item.budget)}
-                          </span>
-                        </div>
-                        <div className="flex justify-between gap-2">
-                          <span className="text-[var(--leash-muted)]">vs mandate</span>
-                          <span
-                            className={`font-mono font-semibold ${
-                              item.overBudget > 0 ? "text-rose-700" : "text-[var(--leash-ok)]"
-                            }`}
-                          >
-                            {item.overBudget > 0
-                              ? `${money(item.overBudget)} over budget`
-                              : `${money(item.remaining - item.amount)} under budget`}
-                          </span>
-                        </div>
-                        <div className="flex justify-between gap-2">
-                          <span className="text-[var(--leash-muted)]">vs review limit ({money(item.reviewLimit)})</span>
-                          <span
-                            className={`font-mono font-semibold ${
-                              item.overReview > 0 ? "text-rose-700" : "text-[var(--leash-ok)]"
-                            }`}
-                          >
-                            {item.overReview > 0
-                              ? `${money(item.overReview)} over limit`
-                              : `${money(item.reviewLimit - item.amount)} under limit`}
-                          </span>
-                        </div>
-                      </div>
-
-                      <p className="mt-2 text-xs font-medium text-[var(--leash-navy)]">{item.doNext}</p>
-                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <p className="mt-2 text-sm font-semibold leading-snug text-[var(--leash-navy)]">
+                        {item.line}
+                      </p>
+                      <div className="mt-3 flex flex-wrap items-center gap-3">
                         <button
                           type="button"
                           onClick={() =>
@@ -308,7 +238,7 @@ export default function Dashboard() {
                           }
                           className="rounded-[10px] bg-[var(--leash-navy)] px-4 py-2 text-xs font-bold text-white"
                         >
-                          Approve payment
+                          Approve
                         </button>
                         <button
                           type="button"
@@ -321,7 +251,7 @@ export default function Dashboard() {
                               agentName: item.agent?.name ?? "this agent",
                             })
                           }
-                          className="rounded-[10px] px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                          className="text-xs font-semibold text-rose-700 hover:underline"
                         >
                           Deny
                         </button>
@@ -332,25 +262,17 @@ export default function Dashboard() {
                 return (
                   <article
                     key={item.id}
-                    className={`rounded-[14px] bg-white p-4 shadow-sm ring-1 ${
-                      item.severity === "critical" ? "ring-rose-200" : "ring-[var(--leash-border)]"
-                    }`}
+                    className="rounded-[14px] bg-white p-4 shadow-sm ring-1 ring-[var(--leash-border)]"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                          item.severity === "critical"
-                            ? "bg-rose-100 text-rose-800"
-                            : "bg-amber-100 text-amber-900"
-                        }`}
-                      >
-                        {item.severity === "critical" ? "Critical" : "Warning"}
+                      <span className="rounded-full bg-[var(--leash-blue-soft)] px-2 py-0.5 text-[10px] font-bold uppercase text-[var(--leash-blue)]">
+                        {item.agent.protected ? "Check Protect" : "Turn on Protect"}
                       </span>
                       <span className="text-[10px] text-[var(--leash-muted)]">{item.at}</span>
                     </div>
-                    <p className="mt-2 text-sm font-semibold text-[var(--leash-navy)]">{item.happened}</p>
-                    <p className="mt-1 text-xs leading-relaxed text-[var(--leash-muted)]">{item.why}</p>
-                    <p className="mt-2 text-xs font-medium text-[var(--leash-navy)]">{item.doNext}</p>
+                    <p className="mt-2 text-sm font-semibold leading-snug text-[var(--leash-navy)]">
+                      {item.line}
+                    </p>
                     <button
                       type="button"
                       className="mt-3 rounded-[10px] bg-[var(--leash-navy)] px-4 py-2 text-xs font-bold text-white"
@@ -362,7 +284,7 @@ export default function Dashboard() {
                         );
                       }}
                     >
-                      {item.agent.protected ? "Open Protect settings" : "Turn on Protect"}
+                      {item.agent.protected ? "Check Protect" : "Turn on Protect"}
                     </button>
                   </article>
                 );
