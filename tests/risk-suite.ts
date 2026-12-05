@@ -476,6 +476,14 @@ export const CASES: Case[] = [
     input: () => base({ fleet: fleetWith({ requests: [past({ minAgo: 180, agentId: "other-bot", charged: true })] }) }),
   },
 
+  {
+    name: "mandate already fulfilled → +50 (yellow)",
+    expected: "yellow",
+    score: 50,
+    includes: ["MANDATE_ALREADY_FULFILLED"],
+    input: () => base({ mandate: mandate({ fulfilled: true, fulfilledAt: new Date() }), fleet: emptyFleet() }),
+  },
+
   // ── L4 behavior ──
   { name: "L4: repeat red + velocity → yellow", expected: "yellow", includes: ["REPEAT_RED", "HIGH_VELOCITY"], input: () => base({ recent: { lastWindow: 5, redRecent: 2 } }) },
 ];

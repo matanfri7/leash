@@ -51,7 +51,7 @@ Updated as each item lands (one commit per item).
 | 16 | Cart fingerprint, indexed | DONE | `cartFingerprint()` in `lib/risk/l6-duplicates.ts`: sha256(domain + normalized sorted cart lines + amount), stored on every request; index `{fingerprint: 1, createdAt: -1}` (`lib/indexes.ts`); unit tests |
 | 17 | DUPLICATE_REQUEST | DONE | `runL6()`: same agent + same fingerprint within 30 min → critical (red) if the earlier request was charged, else +40; links the earlier request. Fleet context prefetched by `loadFleetContext()` (`lib/payments.ts`, types in `lib/risk/fleet-context.ts`). Scenario 5 (`npm run demo:5`) |
 | 18 | CROSS_AGENT_DUPLICATE | DONE | `runL6()`: a different agent with the same fingerprint, or the same merchant + cart-token Jaccard ≥ 0.6, within 24h → +40, linking the other request |
-| 19 | MANDATE_ALREADY_FULFILLED | TODO | |
+| 19 | MANDATE_ALREADY_FULFILLED | DONE | The harness `finish()` calls `POST /api/mandates/:id/fulfill` after a successful checkout (refused if nothing was charged). `runL6()` adds +50 for spend against a fulfilled mandate. The dashboard shows a "fulfilled" tag |
 | 20 | DOUBLE_CHARGE at /api/charge | PARTIAL | L5_TICKET_USED blocks reuse; no request-level duplicate-charge alert |
 | 21 | ALREADY_OWNED (company subscriptions) | TODO | |
 

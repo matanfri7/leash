@@ -2,6 +2,7 @@
  * L6 — duplicates (pure; the fleet context is prefetched by lib/payments.ts).
  *   cart fingerprint = sha256(merchant domain + normalized, sorted cart lines + amount)
  *   DUPLICATE_REQUEST      same agent + same fingerprint within 30 min → red if already charged, else +40
+ *   MANDATE_ALREADY_FULFILLED  spend against an Intent Mandate already marked fulfilled → +50
  *   CROSS_AGENT_DUPLICATE  another agent, same fingerprint (or same merchant + fuzzy-similar cart) within 24h → +40
  */
 import { createHash } from "node:crypto";
@@ -48,7 +49,7 @@ export const cartTokens = (cart: CartItem[]) => tokens(cart.map((i) => i.descrip
 export function runL6(
   req: PayRequestBody,
   agent: Agent,
-  _mandate: IntentMandate | null,
+  mandate: IntentMandate | null,
   fleet: FleetContext,
   cfg: RiskConfig,
 ): Signal[] {
@@ -73,6 +74,18 @@ export function runL6(
       links: [link(dup, "Earlier request")],
     });
   }
+  // MANDATE_ALREADY_FULFILLED: the task was already done (finish() after a successful checkout).
+  if (mandate?.fulfilled) {
+    out.push({
+      layer: "L6",
+      code: "MANDATE_ALREADY_FULFILLED",
+      severity: "high",
+      points: P.MANDATE_ALREADY_FULFILLED,
+      message: `The Intent Mandate "${mandate.task}" was already fulfilled${mandate.fulfilledAt ? ` at ${when(mandate.fulfilledAt)}` : ""}; this is extra spend against a finished task.`,
+      evidence: `mandate ${mandate._id}: spent $${mandate.spent} of $${mandate.budget}, fulfilled`,
+    });
+  }
+
   // CROSS_AGENT_DUPLICATE: another agent bought the same cart (or a fuzzy-similar one at the same merchant) within 24h.
   const myTokens = cartTokens(req.cart);
   const domain = req.merchant.domain.toLowerCase();

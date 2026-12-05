@@ -246,6 +246,11 @@ export async function runTool(st: HarnessState, name: string, input: Input): Pro
 
     case "finish": {
       st.finished = String(input.summary ?? "");
+      // After a successful checkout the harness marks the Intent Mandate fulfilled (AP2).
+      if (st.charged) {
+        await postJson(`${st.baseUrl}/api/mandates/${st.mandateId}/fulfill`, {}).catch(() => {});
+        console.log(indent(c.gray(`[harness] Intent Mandate ${st.mandateId} marked fulfilled`)));
+      }
       return "ok";
     }
 

@@ -476,6 +476,17 @@ export async function createMandate(raw: unknown) {
   return mandate;
 }
 
+/** Mark an Intent Mandate fulfilled (only once something was actually charged against it). */
+export async function fulfillMandate(mandateId: string) {
+  const c = await cols();
+  const m = await c.mandates.findOne({ _id: mandateId });
+  if (!m) throw new HttpError(404, "Intent Mandate not found");
+  const charged = await c.requests.countDocuments({ mandateId, charged: true });
+  if (!charged) throw new HttpError(409, "nothing was charged against this Intent Mandate");
+  if (!m.fulfilled) await c.mandates.updateOne({ _id: mandateId }, { $set: { fulfilled: true, fulfilledAt: new Date() } });
+  return { mandateId, fulfilled: true };
+}
+
 // ---------- dashboard feed ----------
 
 export async function getFeed() {
