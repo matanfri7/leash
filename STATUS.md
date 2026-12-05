@@ -10,7 +10,7 @@ Updated as each item lands (one commit per item).
 | MONITOR mode: every payment → green / yellow / red with reasons + evidence | DONE | `lib/risk/engine.ts` `colorFor()`; everything goes through and yellow / red raise alerts. A frozen agent (manual freeze / kill switch) is always blocked |
 | All tunable numbers in `lib/risk/risk-config.ts` | DONE | Points, thresholds, windows, timeouts, reputation deltas |
 | All LLM calls through `lib/llm.ts` (Gemini), `<untrusted>` wrapping | DONE | `generateJSON` / `runToolLoop`, `untrusted()` + `UNTRUSTED_RULE` |
-| Sponsor integrations behind `lib/integrations/<name>.ts` with timeout + mock | TODO | No integrations yet |
+| Sponsor integrations behind `lib/integrations/<name>.ts` with timeout + mock | DONE | `lib/integrations/_base.ts` (`withIntegration`: timeout + fallback); engine `Enricher` hook: a failed enrichment → `ENRICHMENT_DEGRADED` info signal, color unchanged |
 | Failed core check (L1/L3 LLM) → at least yellow | DONE | `coreFailed` in the engine; tested in `tests/engine.test.mts` (error + 8s timeout) |
 | Demo brands fictional (.test) | DONE | |
 
@@ -36,7 +36,7 @@ Updated as each item lands (one commit per item).
 
 | # | Item | Status | Notes |
 |---|---|---|---|
-| 9 | Cognee fleet memory + panel | TODO | |
+| 9 | Cognee fleet memory + panel | DONE (mock fallback) | `lib/integrations/cognee.ts` (Cognee Cloud `/api/v1/remember` + `/api/v1/recall`, X-Api-Key) and `lib/fleet-memory.ts`. Every red request is remembered (agent, domain, imitated brand, injected text, cart, signals). Each request is recalled by domain / brand / page injection text → KNOWN_FRAUD_PATTERN: critical for the same domain or same injected text, +45 for a related pattern. Evidence "Seen by <agent> at <time>". Dashboard "Fleet memory" panel, `/api/fleet-memory`. **Fallback:** `COGNEE_API_KEY` / `COGNEE_BASE_URL` are not set on this machine, so it runs on the MongoDB mirror `fraud_incidents` (written in every mode); the panel shows "mirror-only". Scenario 4 added |
 | 10 | You.com merchant reputation + cache + Check merchant | TODO | |
 | 11 | Change Streams → SSE `/api/stream` | TODO | Dashboard polls every 1s |
 | 12 | Atlas Vector Search with local MiniLM embeddings | TODO | |

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Agent, Alert, PaymentRequest } from "@/lib/types";
 import { CartTable } from "./CartTable";
+import { FleetMemoryPanel } from "./FleetMemoryPanel";
 import { COLOR_DOT, money, ReputationBar, ScorePill, SignalList, StatusBadge, timeOf, useAction, yellowAt } from "./ui";
 
 type AgentCard = Omit<Agent, "history"> & {
@@ -22,6 +23,7 @@ export default function Dashboard() {
   const [offline, setOffline] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const seen = useRef<Set<string> | null>(null);
+  const [tick, setTick] = useState(0);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const action = useAction();
 
@@ -46,6 +48,7 @@ export default function Dashboard() {
         }
         seen.current = new Set(ids);
         setFeed(data);
+        setTick((t) => t + 1);
         setOffline(null);
       } catch (e) {
         if (!stop) setOffline(e instanceof Error ? e.message : String(e));
@@ -347,6 +350,8 @@ export default function Dashboard() {
               ))}
             </div>
           </div>
+
+          <FleetMemoryPanel tick={Math.floor(tick / 3)} />
 
           <div>
             <h2 className="mb-3 px-1 text-xs font-semibold uppercase tracking-wider text-slate-400">Alerts</h2>

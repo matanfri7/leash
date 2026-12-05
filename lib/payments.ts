@@ -1,5 +1,6 @@
 import { cardProvider } from "./cards/provider";
 import { cols, newId, type Collections } from "./db";
+import { fleetMemoryEnricher } from "./fleet-memory";
 import { evaluate } from "./risk/engine";
 import { authorizeCharge } from "./risk/l5-authorization";
 import { clampReputation, RISK_CONFIG } from "./risk/risk-config";
@@ -158,7 +159,14 @@ export async function processPayment(body: PayRequestBody): Promise<PayResponse>
     }),
   ]);
 
-  const risk = await evaluate({ req: body, agent, mandate, registry, recent: { lastWindow, redRecent } });
+  const risk = await evaluate({
+    req: body,
+    agent,
+    mandate,
+    registry,
+    recent: { lastWindow, redRecent },
+    enrichers: [fleetMemoryEnricher(c, registry)],
+  });
 
   // MONITOR mode (default): everything goes through; yellow / red raise alerts.
   // ENFORCE mode (per agent): red is blocked; a critical signal also freezes the agent.

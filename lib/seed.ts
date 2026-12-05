@@ -94,6 +94,16 @@ export function demoMandates(): IntentMandate[] {
       createdBy: "dana@finance (demo)",
     },
     {
+      _id: "m-travel2-flight",
+      agentId: "travelbot-2",
+      task: "Book the cheapest economy flight NYC→SFO on Dec 14 for the offsite",
+      budget: 500,
+      allowedCategories: ["travel"],
+      spent: 0,
+      expiresAt,
+      createdBy: "dana@finance (demo)",
+    },
+    {
       _id: "m-travel2",
       agentId: "travelbot-2",
       task: "Book a hotel in SF for 2 nights for the offsite",
@@ -131,6 +141,7 @@ export async function seedDemo(c: Collections) {
     c.tickets.deleteMany({}),
     c.alerts.deleteMany({}),
     c.merchants.deleteMany({}),
+    c.incidents.deleteMany({}),
   ]);
   await c.agents.insertMany(demoAgents());
   await c.mandates.insertMany(demoMandates());
@@ -140,10 +151,14 @@ export async function seedDemo(c: Collections) {
     c.requests.createIndex({ agentId: 1, createdAt: -1 }),
     c.alerts.createIndex({ createdAt: -1 }),
     c.mandates.createIndex({ agentId: 1 }),
+    c.incidents.createIndex({ domain: 1 }),
+    c.incidents.createIndex({ injectionHashes: 1 }),
+    c.incidents.createIndex({ brand: 1 }),
+    c.incidents.createIndex({ at: -1 }),
   ]);
   return {
     agents: 3,
-    mandates: 3,
+    mandates: demoMandates().length,
     registry: demoRegistry().length,
   };
 }

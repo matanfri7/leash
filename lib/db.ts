@@ -2,6 +2,7 @@ import { MongoClient, type Db } from "mongodb";
 import type {
   Agent,
   Alert,
+  FraudIncident,
   Mandate,
   PaymentRequest,
   RegistryMerchant,
@@ -53,6 +54,7 @@ export async function cols() {
     tickets: db.collection<Ticket>("tickets"),
     alerts: db.collection<Alert>("alerts"),
     merchants: db.collection<RegistryMerchant>("merchant_registry"),
+    incidents: db.collection<FraudIncident>("fraud_incidents"),
   };
 }
 

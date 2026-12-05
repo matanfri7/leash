@@ -22,6 +22,16 @@ export interface EngineDeps {
   classify: Classifier;
 }
 
+/**
+ * An enrichment layer (sponsor integration, fleet data). It runs in parallel with the core layers.
+ * If it throws or times out, the request gets an info signal and its color is unchanged.
+ */
+export interface Enricher {
+  name: string;
+  layer: Layer;
+  run: (input: EngineInput) => Promise<Signal[]> | Signal[];
+}
+
 export interface EngineInput {
   req: PayRequestBody;
   agent: Agent;
@@ -30,6 +40,7 @@ export interface EngineInput {
   recent: RecentActivity;
   config?: RiskConfig;
   deps?: Partial<EngineDeps>;
+  enrichers?: Enricher[];
 }
 
 function unavailable(layer: Layer, what: string, why: string): Signal {
@@ -121,11 +132,28 @@ export async function evaluate(input: EngineInput): Promise<RiskResult> {
     );
   }
 
+  for (const e of input.enrichers ?? []) layers.push(enrichLayer(e, input, cfg));
+
   const outs = await Promise.all(layers);
   const signals = outs.flatMap((o) => o.signals);
   const coreFailed = outs.some((o) => o.failed);
   const c = colorFor(signals, agent.reputation, cfg, coreFailed);
   return { ...c, signals, coreFailed, provenance };
+}
+
+/** Enrichment: failure → info signal, never fails closed. */
+async function enrichLayer(e: Enricher, input: EngineInput, cfg: RiskConfig): Promise<LayerOut> {
+  try {
+    const signals = await withTimeout(Promise.resolve().then(() => e.run(input)), cfg.integrations.timeoutMs + 1000);
+    return { signals, failed: false };
+  } catch (err) {
+    return {
+      signals: [
+        { layer: e.layer, code: "ENRICHMENT_DEGRADED", severity: "info", points: 0, message: `${e.name} unavailable (${errMsg(err)}); color not affected.`, source: e.name },
+      ],
+      failed: false,
+    };
+  }
 }
 
 /** L1 judge; if it is down, unrelated cart lines fall back to the category rule (and the request fails closed). */

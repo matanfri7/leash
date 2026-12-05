@@ -183,6 +183,26 @@ export interface Alert {
   state?: "open" | "cleared" | "flagged";
 }
 
+/** A remembered red incident (fleet memory: Cognee + MongoDB mirror). */
+export interface FraudIncident {
+  _id: string; // "inc_…"
+  requestId: string;
+  agentId: string;
+  agentName: string;
+  domain: string;
+  /** Brand the domain imitates (lookalike), if any. */
+  brand?: string;
+  /** Injected instructions found on the pages (normalized hash + text). */
+  injectedTexts: string[];
+  injectionHashes: string[];
+  cart: string[];
+  signals: string[];
+  at: Date;
+  cognee: "synced" | "mirror-only";
+  /** Later requests this incident caught. */
+  protected?: { requestId: string; agentId: string; at: Date }[];
+}
+
 /** Known-merchant registry entry (L2). */
 export interface RegistryMerchant {
   _id: string; // domain
