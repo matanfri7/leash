@@ -113,14 +113,14 @@ body {
 @keyframes agent-drift {
   0%,
   100% {
-    transform: translate(-50%, -50%) translateY(0);
+    transform: translateY(0);
   }
   50% {
-    transform: translate(-50%, -50%) translateY(-3px);
+    transform: translateY(-4px);
   }
 }
 .agent-drift {
-  animation: agent-drift 3.2s ease-in-out infinite;
+  animation: agent-drift 2.8s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

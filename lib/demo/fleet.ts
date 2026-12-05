@@ -4,6 +4,7 @@ export type DeptId = "marketing" | "hr" | "finance" | "ops" | "it";
 
 export type ChannelKind =
   | "meta-ads"
+  | "instagram-ads"
   | "linkedin-ads"
   | "google-ads"
   | "greenhouse"
@@ -20,7 +21,12 @@ export type AgentPlatform = "claude" | "chatgpt" | "grok";
 export type ProtectionHardness = "watch" | "guard" | "lock";
 
 export type ProtectionSettings = {
+  budget: number;
   dailyCap: number;
+  /** How many days this mandate runs */
+  periodDays: number;
+  /** ISO date YYYY-MM-DD */
+  endDate: string;
   flagThresholdPct: number;
   requireReviewAbove: number;
   hardness: ProtectionHardness;
@@ -124,8 +130,17 @@ export const DEPT_COLOR: Record<DeptId, string> = Object.fromEntries(
   DEPTS.map((d) => [d.id, d.color]),
 ) as Record<DeptId, string>;
 
-const defaultSettings = (dailyCap: number, review: number): ProtectionSettings => ({
+function endInDays(days: number) {
+  const d = new Date(Date.UTC(2026, 2, 31)); // fixed demo end — stable for SSR
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+const defaultSettings = (budget: number, dailyCap: number, review: number, days = 30): ProtectionSettings => ({
+  budget,
   dailyCap,
+  periodDays: days,
+  endDate: endInDays(days),
   flagThresholdPct: 75,
   requireReviewAbove: review,
   hardness: "guard",
@@ -146,7 +161,7 @@ export const INITIAL_AGENTS: FleetAgent[] = [
     y: 42,
     beId: "procurebot",
     tickRate: 22,
-    settings: defaultSettings(2500, 800),
+    settings: defaultSettings(12000, 2500, 800),
     recentFlags: [
       { id: "f1", at: "Today 11:42", label: "Unusual CPC spike on lookalike set", severity: "warn" },
       { id: "f2", at: "Yesterday", label: "New domain invoice flagged", severity: "info" },
@@ -165,7 +180,7 @@ export const INITIAL_AGENTS: FleetAgent[] = [
     x: 55,
     y: 55,
     tickRate: 9,
-    settings: defaultSettings(1200, 500),
+    settings: defaultSettings(6000, 1200, 500),
     recentFlags: [{ id: "f3", at: "Mon", label: "Campaign over daily pacing", severity: "warn" }],
   },
   {
@@ -181,10 +196,26 @@ export const INITIAL_AGENTS: FleetAgent[] = [
     x: 72,
     y: 38,
     tickRate: 14,
-    settings: defaultSettings(1800, 600),
+    settings: defaultSettings(8000, 1800, 600),
     recentFlags: [
       { id: "f4", at: "Today 09:10", label: "Unprotected spend attempt blocked at rail", severity: "critical" },
     ],
+  },
+  {
+    id: "ig-ads",
+    name: "Instagram Ads Buyer",
+    deptId: "marketing",
+    channel: "instagram-ads",
+    platform: "claude",
+    budget: 5500,
+    spent: 1890,
+    protected: true,
+    status: "active",
+    x: 40,
+    y: 72,
+    tickRate: 10,
+    settings: defaultSettings(5500, 900, 350),
+    recentFlags: [{ id: "f11", at: "Today 12:01", label: "Story ads CPC above target", severity: "warn" }],
   },
   {
     id: "hubspot-ops",
@@ -196,10 +227,10 @@ export const INITIAL_AGENTS: FleetAgent[] = [
     spent: 890,
     protected: true,
     status: "active",
-    x: 40,
-    y: 72,
+    x: 48,
+    y: 80,
     tickRate: 4,
-    settings: defaultSettings(400, 200),
+    settings: defaultSettings(2400, 400, 200),
     recentFlags: [],
   },
   {
@@ -216,7 +247,7 @@ export const INITIAL_AGENTS: FleetAgent[] = [
     y: 45,
     beId: "travelbot-2",
     tickRate: 7,
-    settings: defaultSettings(900, 400),
+    settings: defaultSettings(4500, 900, 400),
     recentFlags: [{ id: "f5", at: "Tue", label: "Bulk seat purchase held for review", severity: "warn" }],
   },
   {
@@ -232,7 +263,7 @@ export const INITIAL_AGENTS: FleetAgent[] = [
     x: 65,
     y: 58,
     tickRate: 5,
-    settings: defaultSettings(600, 300),
+    settings: defaultSettings(3200, 600, 300),
     recentFlags: [],
   },
   {
@@ -249,7 +280,7 @@ export const INITIAL_AGENTS: FleetAgent[] = [
     y: 48,
     beId: "procurebot",
     tickRate: 28,
-    settings: defaultSettings(5000, 1500),
+    settings: defaultSettings(25000, 5000, 1500),
     recentFlags: [
       { id: "f6", at: "Today 08:02", label: "Vendor domain mismatch vs NetSuite", severity: "critical" },
       { id: "f7", at: "Yesterday", label: "Invoice over mandate line", severity: "warn" },
@@ -268,7 +299,7 @@ export const INITIAL_AGENTS: FleetAgent[] = [
     x: 68,
     y: 62,
     tickRate: 11,
-    settings: defaultSettings(1500, 500),
+    settings: defaultSettings(7000, 1500, 500),
     recentFlags: [],
   },
   {
@@ -285,7 +316,7 @@ export const INITIAL_AGENTS: FleetAgent[] = [
     y: 50,
     beId: "travelbot",
     tickRate: 12,
-    settings: defaultSettings(2000, 700),
+    settings: defaultSettings(8000, 2000, 700),
     recentFlags: [
       { id: "f8", at: "Wed", label: "Hotel outside policy city", severity: "warn" },
       { id: "f9", at: "Today 07:55", label: "Unprotected — spend rail refused card", severity: "critical" },
@@ -304,7 +335,7 @@ export const INITIAL_AGENTS: FleetAgent[] = [
     x: 38,
     y: 48,
     tickRate: 18,
-    settings: defaultSettings(3000, 1000),
+    settings: defaultSettings(15000, 3000, 1000),
     recentFlags: [{ id: "f10", at: "Today 10:20", label: "New region spend anomaly", severity: "warn" }],
   },
   {
@@ -320,7 +351,7 @@ export const INITIAL_AGENTS: FleetAgent[] = [
     x: 66,
     y: 60,
     tickRate: 6,
-    settings: defaultSettings(800, 350),
+    settings: defaultSettings(5000, 800, 350),
     recentFlags: [],
   },
 ];
@@ -382,6 +413,10 @@ export type ConnectorKind =
   | "claude"
   | "chatgpt"
   | "grok"
+  | "meta-ads"
+  | "instagram-ads"
+  | "google-ads"
+  | "linkedin-ads"
   | "gmail"
   | "outlook"
   | "slack"
@@ -393,6 +428,7 @@ export type ConnectorKind =
 
 export type ConnectorGroup =
   | "Agent platforms"
+  | "Ad platforms"
   | "Alert rails"
   | "Money rails"
   | "Work systems";
@@ -434,10 +470,50 @@ export const USER_CONNECTORS: UserConnector[] = [
     name: "Grok",
     kind: "grok",
     group: "Agent platforms",
-    status: "pending",
-    protected: false,
+    status: "connected",
+    protected: true,
     note: "xAI agents join the same spend gate",
-    useCase: "Bring Grok travel & Google Ads agents onto one Protected rail with Claude and ChatGPT.",
+    useCase: "Grok travel & Google Ads agents on one Protected rail with Claude and ChatGPT.",
+  },
+  {
+    id: "meta-ads",
+    name: "Meta Ads",
+    kind: "meta-ads",
+    group: "Ad platforms",
+    status: "connected",
+    protected: true,
+    note: "Pull Facebook / Meta campaigns into Leash",
+    useCase: "Campaign spend from Meta Ads Buyer — pacing, CPC spikes, and invoice domains flagged here.",
+  },
+  {
+    id: "instagram-ads",
+    name: "Instagram",
+    kind: "instagram-ads",
+    group: "Ad platforms",
+    status: "connected",
+    protected: true,
+    note: "Story & Reels campaign pull",
+    useCase: "Instagram Ads Buyer spend syncs as live purchases under Marketing lanes.",
+  },
+  {
+    id: "google-ads",
+    name: "Google Ads",
+    kind: "google-ads",
+    group: "Ad platforms",
+    status: "connected",
+    protected: true,
+    note: "Search & Performance Max pull",
+    useCase: "Google Ads Scout campaigns — unprotected attempts blocked at the money rail.",
+  },
+  {
+    id: "linkedin-ads",
+    name: "LinkedIn Ads",
+    kind: "linkedin-ads",
+    group: "Ad platforms",
+    status: "connected",
+    protected: true,
+    note: "B2B campaign pull",
+    useCase: "LinkedIn Ads Runner pacing alerts and seat-adjacent campaign spend.",
   },
   {
     id: "gmail",
@@ -445,7 +521,7 @@ export const USER_CONNECTORS: UserConnector[] = [
     kind: "gmail",
     group: "Alert rails",
     status: "connected",
-    protected: false,
+    protected: true,
     note: "Email finance when Leash holds or freezes spend",
     useCase: "Alert rail — CFO gets holds, freezes, and critical flags without living in the BO.",
   },
@@ -454,8 +530,8 @@ export const USER_CONNECTORS: UserConnector[] = [
     name: "Slack",
     kind: "slack",
     group: "Alert rails",
-    status: "pending",
-    protected: false,
+    status: "connected",
+    protected: true,
     note: "#leash-exceptions for real-time holds",
     useCase: "Alert rail — ops channel for approve/deny without leaving Slack.",
   },
@@ -464,10 +540,10 @@ export const USER_CONNECTORS: UserConnector[] = [
     name: "Outlook",
     kind: "outlook",
     group: "Alert rails",
-    status: "off",
-    protected: false,
+    status: "connected",
+    protected: true,
     note: "Same alerts for Outlook shops",
-    useCase: "Alert rail — mirror Gmail holds into corporate Outlook inboxes.",
+    useCase: "Alert rail — mirror holds into corporate Outlook inboxes.",
   },
   {
     id: "stripe",
@@ -484,8 +560,8 @@ export const USER_CONNECTORS: UserConnector[] = [
     name: "Ramp",
     kind: "ramp",
     group: "Money rails",
-    status: "off",
-    protected: false,
+    status: "connected",
+    protected: true,
     note: "Corporate card spend syncs into Leash",
     useCase: "Money rail — Ramp cards stay inventory; Leash decides which agent charges land.",
   },
@@ -494,8 +570,8 @@ export const USER_CONNECTORS: UserConnector[] = [
     name: "NetSuite",
     kind: "netsuite",
     group: "Work systems",
-    status: "off",
-    protected: false,
+    status: "connected",
+    protected: true,
     note: "Budgets & vendors from ERP",
     useCase: "Source of truth for department wallets and vendor domains.",
   },
@@ -504,8 +580,8 @@ export const USER_CONNECTORS: UserConnector[] = [
     name: "QuickBooks",
     kind: "quickbooks",
     group: "Work systems",
-    status: "off",
-    protected: false,
+    status: "connected",
+    protected: true,
     note: "Books stay source of truth",
     useCase: "Post approved agent spend back to the ledger.",
   },
@@ -515,7 +591,7 @@ export const USER_CONNECTORS: UserConnector[] = [
     kind: "notion",
     group: "Work systems",
     status: "connected",
-    protected: false,
+    protected: true,
     note: "Policy docs agents may read",
     useCase: "Travel & vendor policy pages Leash attaches as evidence — not agent self-report.",
   },
@@ -523,6 +599,7 @@ export const USER_CONNECTORS: UserConnector[] = [
 
 export const CHANNEL_LABEL: Record<ChannelKind, string> = {
   "meta-ads": "Meta Ads",
+  "instagram-ads": "Instagram",
   "linkedin-ads": "LinkedIn Ads",
   "google-ads": "Google Ads",
   greenhouse: "Greenhouse",
@@ -534,6 +611,15 @@ export const CHANNEL_LABEL: Record<ChannelKind, string> = {
   "notion-saas": "Notion",
   hubspot: "HubSpot",
 };
+
+/** Ordered lanes inside Marketing (and similar) dept maps */
+export const MARKETING_LANES: { id: ChannelKind; label: string }[] = [
+  { id: "meta-ads", label: "Meta / Facebook" },
+  { id: "instagram-ads", label: "Instagram" },
+  { id: "linkedin-ads", label: "LinkedIn" },
+  { id: "google-ads", label: "Google Ads" },
+  { id: "hubspot", label: "HubSpot" },
+];
 
 export function deptById(id: DeptId) {
   return DEPTS.find((d) => d.id === id)!;

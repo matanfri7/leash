@@ -8,13 +8,16 @@ import {
   CHANNEL_LABEL,
   COMPANY,
   DEPTS,
+  MARKETING_LANES,
   agentsInDept,
   deptById,
   deptSpend,
+  type ChannelKind,
   type FleetAgent,
   type Purchase,
 } from "@/lib/demo/fleet";
 import { money } from "@/components/ui";
+import { useMemo, useState } from "react";
 
 export default function AgentOrchard() {
   const { mapView, setMapView, agents, purchases, select, openProtectModal, selection } = useBo();
@@ -117,6 +120,19 @@ export default function AgentOrchard() {
   );
 }
 
+function lanesForDept(deptId: import("@/lib/demo/fleet").DeptId, agents: FleetAgent[]) {
+  if (deptId === "marketing") {
+    const used = new Set(agents.map((a) => a.channel));
+    const base = MARKETING_LANES.filter((l) => used.has(l.id));
+    const extras = [...used]
+      .filter((c) => !MARKETING_LANES.some((l) => l.id === c))
+      .map((c) => ({ id: c, label: CHANNEL_LABEL[c] }));
+    return [...base, ...extras];
+  }
+  const channels = [...new Set(agents.map((a) => a.channel))];
+  return channels.map((c) => ({ id: c as ChannelKind, label: CHANNEL_LABEL[c] }));
+}
+
 function DeptView({
   deptId,
   agents,
@@ -136,7 +152,14 @@ function DeptView({
 }) {
   const dept = deptById(deptId);
   const stats = deptSpend(agents, deptId);
-  const feed = purchases.filter((p) => agents.some((a) => a.id === p.agentId)).slice(0, 12);
+  const [focusId, setFocusId] = useState<string | null>(
+    selection.type === "agent" ? selection.id ?? null : null,
+  );
+  const lanes = useMemo(() => lanesForDept(deptId, agents), [deptId, agents]);
+  const focus = agents.find((a) => a.id === focusId) ?? null;
+  const feed = purchases
+    .filter((p) => (focus ? p.agentId === focus.id : agents.some((a) => a.id === p.agentId)))
+    .slice(0, 14);
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 p-5">
@@ -151,7 +174,7 @@ function DeptView({
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-bold text-[var(--leash-navy)]">{dept.name}</h1>
           <p className="text-sm text-[var(--leash-muted)]">
-            {dept.blurb} · {money(stats.spent)} / {money(stats.budget)}
+            Ordered lanes · {money(stats.spent)} / {money(stats.budget)}
           </p>
         </div>
         <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold ring-1 ring-[var(--leash-border)]">
@@ -160,66 +183,75 @@ function DeptView({
       </header>
 
       <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[1fr_280px]">
-        <div className="relative min-h-0 overflow-hidden rounded-[16px] bg-white shadow-sm ring-1 ring-[var(--leash-border)]">
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,_#e8edff_0%,_transparent_60%)]" />
-          {agents.map((a) => {
-            const selected = selection.type === "agent" && selection.id === a.id;
+        <div className="min-h-0 space-y-2 overflow-y-auto rounded-[16px] bg-white p-3 shadow-sm ring-1 ring-[var(--leash-border)]">
+          {lanes.map((lane) => {
+            const laneAgents = agents.filter((a) => a.channel === lane.id);
+            if (!laneAgents.length) return null;
             return (
-              <div
-                key={a.id}
-                className={`agent-drift absolute z-10 -translate-x-1/2 -translate-y-1/2 ${
-                  selected ? "z-20" : ""
-                }`}
-                style={{ left: `${a.x}%`, top: `${a.y}%` }}
-              >
-                <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => onSelectAgent(a)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") onSelectAgent(a);
-                  }}
-                  className={`w-[200px] cursor-pointer rounded-[12px] bg-white px-3 py-2.5 shadow-[0_8px_24px_rgba(20,38,83,0.1)] ring-1 ${
-                    selected ? "ring-2 ring-[var(--leash-blue)]" : "ring-[var(--leash-border)]"
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <ChannelLogo kind={a.channel} size={26} />
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-semibold text-[var(--leash-navy)]">{a.name}</div>
-                      <div className="flex items-center gap-1 text-[10px] text-[var(--leash-muted)]">
-                        <ServiceLogo kind={a.platform} size={12} />
-                        {a.platform} · {CHANNEL_LABEL[a.channel]}
+              <div key={lane.id} className="rounded-[12px] bg-[var(--leash-canvas)] p-2.5">
+                <div className="mb-2 flex items-center gap-2 px-1">
+                  <ChannelLogo kind={lane.id} size={18} />
+                  <span className="text-xs font-semibold uppercase tracking-wide text-[var(--leash-navy)]">
+                    {lane.label}
+                  </span>
+                  <span className="text-[10px] text-[var(--leash-muted)]">{laneAgents.length}</span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {laneAgents.map((a, i) => {
+                    const selected = focusId === a.id;
+                    return (
+                      <div
+                        key={a.id}
+                        className={`agent-drift relative ${selected ? "z-10" : ""}`}
+                        style={{ animationDelay: `${i * 0.35}s` }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFocusId(a.id);
+                            onSelectAgent(a);
+                          }}
+                          className={`flex w-[168px] flex-col items-start rounded-[12px] bg-white px-2.5 py-2 text-left shadow-sm ring-1 ${
+                            selected ? "ring-2 ring-[var(--leash-blue)]" : "ring-[var(--leash-border)]"
+                          }`}
+                        >
+                          <div className="flex w-full items-center gap-2">
+                            <span
+                              className={`grid h-8 w-8 place-items-center rounded-full text-sm ${
+                                a.protected ? "bg-[var(--leash-blue-soft)]" : "bg-[#f3f4f6]"
+                              }`}
+                            >
+                              👤
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-[12px] font-semibold text-[var(--leash-navy)]">
+                                {a.name}
+                              </div>
+                              <div className="flex items-center gap-1 text-[10px] text-[var(--leash-muted)]">
+                                <ServiceLogo kind={a.platform} size={10} />
+                                {a.platform}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="mt-1.5 font-mono text-[11px] text-[var(--leash-navy)]">
+                            <span className="tick-pulse inline-block">{money(a.spent)}</span>
+                            <span className="text-[var(--leash-muted)]"> / {money(a.budget)}</span>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onProtect(a)}
+                          className={`mt-1 w-full rounded-[9px] px-2 py-1 text-[10px] font-bold ${
+                            a.protected
+                              ? "bg-[var(--leash-blue)] text-white"
+                              : "bg-white text-[var(--leash-muted)] ring-1 ring-[var(--leash-border)]"
+                          }`}
+                        >
+                          {a.protected ? "Protected" : "Unprotected"}
+                        </button>
                       </div>
-                    </div>
-                  </div>
-                  <div className="mt-1.5 font-mono text-[12px] text-[var(--leash-navy)]">
-                    <span className="tick-pulse inline-block">{money(a.spent)}</span>
-                    <span className="text-[var(--leash-muted)]"> / {money(a.budget)}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onProtect(a);
-                    }}
-                    className={`mt-2 w-full rounded-[9px] px-2 py-1.5 text-[11px] font-bold ${
-                      a.protected
-                        ? "bg-[var(--leash-blue)] text-white"
-                        : "bg-[var(--leash-canvas)] text-[var(--leash-muted)] ring-1 ring-[var(--leash-border)]"
-                    }`}
-                  >
-                    {a.protected ? "Protected" : "Unprotected"}
-                  </button>
-                  {a.beId && (
-                    <Link
-                      href={`/agents/${a.beId}`}
-                      onClick={(e) => e.stopPropagation()}
-                      className="mt-1.5 inline-flex text-[11px] font-semibold text-[var(--leash-blue)] hover:underline"
-                    >
-                      Detail →
-                    </Link>
-                  )}
+                    );
+                  })}
                 </div>
               </div>
             );
@@ -227,12 +259,19 @@ function DeptView({
         </div>
 
         <aside className="flex min-h-0 flex-col overflow-hidden rounded-[16px] bg-white shadow-sm ring-1 ring-[var(--leash-border)]">
-          <div className="border-b border-[var(--leash-border)] px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-[var(--leash-muted)]">
-            Purchase registry
+          <div className="border-b border-[var(--leash-border)] px-3 py-2.5">
+            <div className="text-xs font-semibold uppercase tracking-wide text-[var(--leash-muted)]">
+              {focus ? "Latest expenditures" : "Purchase registry"}
+            </div>
+            {focus && (
+              <div className="mt-1 truncate text-sm font-semibold text-[var(--leash-navy)]">{focus.name}</div>
+            )}
           </div>
           <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
             {feed.length === 0 && (
-              <p className="text-xs text-[var(--leash-muted)]">Waiting for live spend…</p>
+              <p className="text-xs text-[var(--leash-muted)]">
+                {focus ? "No purchases yet for this agent." : "Click an agent · waiting for live spend…"}
+              </p>
             )}
             {feed.map((p) => {
               const agent = agents.find((a) => a.id === p.agentId);
@@ -243,10 +282,20 @@ function DeptView({
                     <StatusChip status={p.status} />
                   </div>
                   <div className="mt-0.5 truncate text-[var(--leash-muted)]">{p.merchant}</div>
-                  <div className="mt-0.5 text-[10px] text-[var(--leash-muted)]">{agent?.name ?? p.agentId}</div>
+                  {!focus && (
+                    <div className="mt-0.5 text-[10px] text-[var(--leash-muted)]">{agent?.name ?? p.agentId}</div>
+                  )}
                 </div>
               );
             })}
+            {focus?.beId && (
+              <Link
+                href={`/agents/${focus.beId}`}
+                className="mt-2 inline-flex rounded-[9px] bg-[var(--leash-navy)] px-3 py-1.5 text-xs font-semibold text-white"
+              >
+                Detail →
+              </Link>
+            )}
           </div>
         </aside>
       </div>

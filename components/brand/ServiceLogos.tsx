@@ -1,9 +1,13 @@
 /** Compact brand-colored marks for connector cards (demo UI). */
 
 import type { ConnectorKind } from "@/lib/demo/fleet";
+import { ChannelLogo } from "./ChannelLogos";
 
 export function ServiceLogo({ kind, size = 28 }: { kind: ConnectorKind; size?: number }) {
   const s = size;
+  if (kind === "meta-ads" || kind === "instagram-ads" || kind === "google-ads" || kind === "linkedin-ads") {
+    return <ChannelLogo kind={kind} size={s} />;
+  }
   switch (kind) {
     case "claude":
       return (

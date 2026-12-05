@@ -4,10 +4,17 @@ import { ServiceLogo } from "@/components/brand/ServiceLogos";
 import { useBo } from "@/components/shell/BoContext";
 import type { ConnectorGroup, UserConnector } from "@/lib/demo/fleet";
 
-const GROUPS: ConnectorGroup[] = ["Agent platforms", "Alert rails", "Money rails", "Work systems"];
+const GROUPS: ConnectorGroup[] = [
+  "Agent platforms",
+  "Ad platforms",
+  "Alert rails",
+  "Money rails",
+  "Work systems",
+];
 
 const GROUP_BLURB: Record<ConnectorGroup, string> = {
   "Agent platforms": "Claude, ChatGPT, Grok — company agents that buy. Leash is the central gate.",
+  "Ad platforms": "Meta, Instagram, Google, LinkedIn — campaign pull into Leash spend lanes.",
   "Alert rails": "Where humans hear about holds, freezes, and critical flags.",
   "Money rails": "Where approved spend actually clears.",
   "Work systems": "Budgets, vendors, and policy docs agents may read.",

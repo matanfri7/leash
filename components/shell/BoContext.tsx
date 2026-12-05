@@ -50,6 +50,7 @@ type BoContextValue = {
   closeProtectModal: () => void;
   confirmProtectChange: (agentId: string, next: boolean) => void;
   updateSettings: (agentId: string, settings: ProtectionSettings) => void;
+  updateAgentProtection: (agentId: string, settings: ProtectionSettings, enableProtect: boolean) => void;
   /** Immediate toggle — prefer openProtectModal for UI */
   toggleProtected: (id: string) => void;
   connectModal: UserConnector | null;
@@ -86,18 +87,10 @@ export function BoProvider({ children }: { children: ReactNode }) {
     const t = setInterval(() => {
       setAgents((prev) => {
         const next = prev.map((n) => {
-          let row = n;
-          if (n.protected && n.status === "active" && n.tickRate > 0) {
-            const add = n.tickRate * (0.35 + Math.random());
-            const spent = Math.min(n.budget * 0.98, n.spent + add);
-            row = { ...n, spent: Math.round(spent) };
-          }
-          const jitter = (Math.random() - 0.5) * 0.6;
-          return {
-            ...row,
-            x: Math.min(88, Math.max(12, row.x + jitter)),
-            y: Math.min(86, Math.max(18, row.y + jitter * 0.8)),
-          };
+          if (!(n.protected && n.status === "active" && n.tickRate > 0)) return n;
+          const add = n.tickRate * (0.35 + Math.random());
+          const spent = Math.min(n.budget * 0.98, n.spent + add);
+          return { ...n, spent: Math.round(spent) };
         });
 
         const active = next.filter((a) => a.protected && a.status === "active");
@@ -146,9 +139,35 @@ export function BoProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const updateSettings = useCallback((agentId: string, settings: ProtectionSettings) => {
-    setAgents((prev) => prev.map((n) => (n.id === agentId ? { ...n, settings } : n)));
+    setAgents((prev) =>
+      prev.map((n) =>
+        n.id === agentId ? { ...n, budget: settings.budget || n.budget, settings } : n,
+      ),
+    );
     setProtectModal(null);
   }, []);
+
+  const updateAgentProtection = useCallback(
+    (agentId: string, settings: ProtectionSettings, enableProtect: boolean) => {
+      setAgents((prev) =>
+        prev.map((n) =>
+          n.id === agentId
+            ? {
+                ...n,
+                budget: settings.budget || n.budget,
+                settings,
+                protected: enableProtect ? true : n.protected,
+                status: enableProtect ? ("active" as const) : n.status,
+              }
+            : n,
+        ),
+      );
+      const node = agents.find((a) => a.id === agentId);
+      if (node) setSelection({ type: "agent", id: agentId, name: node.name });
+      setProtectModal(null);
+    },
+    [agents],
+  );
 
   const toggleProtected = useCallback((id: string) => {
     const agent = agents.find((a) => a.id === id);
@@ -185,6 +204,7 @@ export function BoProvider({ children }: { children: ReactNode }) {
       closeProtectModal,
       confirmProtectChange,
       updateSettings,
+      updateAgentProtection,
       toggleProtected,
       connectModal,
       openConnect,
@@ -200,6 +220,7 @@ export function BoProvider({ children }: { children: ReactNode }) {
       copilotMode,
       protectModal,
       select,
+      updateAgentProtection,
       openProtectModal,
       closeProtectModal,
       confirmProtectChange,

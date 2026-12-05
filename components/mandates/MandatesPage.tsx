@@ -228,8 +228,18 @@ function AgentBudgetDetail({
         </h2>
         <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
           <div>
+            <dt className="text-[var(--leash-muted)]">Budget</dt>
+            <dd className="font-semibold text-[var(--leash-navy)]">{money(s.budget || agent.budget)}</dd>
+          </div>
+          <div>
             <dt className="text-[var(--leash-muted)]">Daily cap</dt>
             <dd className="font-semibold text-[var(--leash-navy)]">{money(s.dailyCap)}</dd>
+          </div>
+          <div>
+            <dt className="text-[var(--leash-muted)]">Period</dt>
+            <dd className="font-semibold text-[var(--leash-navy)]">
+              {s.periodDays} days · ends {s.endDate}
+            </dd>
           </div>
           <div>
             <dt className="text-[var(--leash-muted)]">Flag at</dt>

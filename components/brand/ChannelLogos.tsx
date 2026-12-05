@@ -18,6 +18,22 @@ export function ChannelLogo({ kind, size = 28 }: { kind: ChannelKind; size?: num
           />
         </svg>
       );
+    case "instagram-ads":
+      return (
+        <svg width={s} height={s} viewBox="0 0 32 32" aria-hidden>
+          <defs>
+            <linearGradient id="ig" x1="0" y1="32" x2="32" y2="0">
+              <stop stopColor="#F58529" />
+              <stop offset="0.5" stopColor="#DD2A7B" />
+              <stop offset="1" stopColor="#8134AF" />
+            </linearGradient>
+          </defs>
+          <rect width="32" height="32" rx="8" fill="url(#ig)" />
+          <rect x="9" y="9" width="14" height="14" rx="4" stroke="#fff" strokeWidth="2" fill="none" />
+          <circle cx="16" cy="16" r="3.5" stroke="#fff" strokeWidth="2" fill="none" />
+          <circle cx="20.5" cy="11.5" r="1.2" fill="#fff" />
+        </svg>
+      );
     case "linkedin-ads":
       return (
         <svg width={s} height={s} viewBox="0 0 32 32" aria-hidden>

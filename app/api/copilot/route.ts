@@ -6,6 +6,12 @@ type Body = {
   fleetSummary?: string;
 };
 
+export type CopilotAction =
+  | { type: "navigate"; href: string }
+  | { type: "open_protect"; agentId?: string; intent: "protect" | "unprotect" }
+  | { type: "protect_all" }
+  | { type: "total_spend" };
+
 function demoReply(message: string, selection?: Body["selection"]): string {
   const sel =
     selection?.type === "agent"
@@ -14,25 +20,60 @@ function demoReply(message: string, selection?: Body["selection"]): string {
         ? `You're looking at **${selection.name}**. `
         : "";
   const lower = message.toLowerCase();
-  if (lower.includes("protect") || lower.includes("set up") || lower.includes("setup") || lower.includes("for me")) {
-    return `${sel}Here’s the quick setup:\n1. Mark every budget **Protected** on the map\n2. Connect Claude + ChatGPT + Stripe\n3. Watch spend tick under each department\n4. Open Live activity and run a hold test\n\nClick any unprotected card to fix it.`;
+  if (lower.includes("total") || lower.includes("how much")) {
+    return `${sel}Ask me “total spend” anytime — I’ll sum every department wallet from the live map.`;
   }
-  if (lower.includes("test") || lower.includes("demo") || lower.includes("scam")) {
-    return `${sel}In a terminal with Live activity open:\n\`npm run demo:1\` clean approve\n\`npm run demo:2\` scam → freeze\n\`npm run demo:3\` over-budget hold\n\nI’ll watch the queue with you.`;
+  if (lower.includes("protect") || lower.includes("set up") || lower.includes("setup")) {
+    return `${sel}I can open Protect confirm for an agent, or protect every unprotected wallet. Try “protect all” or “unprotect Google Ads Scout”.`;
   }
-  if (lower.includes("unprotect") || lower.includes("open") || lower.includes("off")) {
-    return `${sel}Unprotected budgets can still talk via MCP but **cannot spend**. Flip them to Protected on the Home map.`;
+  if (lower.includes("test") || lower.includes("scam")) {
+    return `${sel}Open Live activity, then run \`npm run demo:2\` for a scam freeze. I’ll watch the queue with you.`;
   }
-  if (lower.includes("budget") || lower.includes("marketing") || lower.includes("hr")) {
-    return `${sel}Each card is a department wallet. Numbers tick live while Protected. Held payments show up under Live activity.`;
-  }
-  return `${sel}I can protect budgets, connect tools, or run spend tests. Try “Protect every budget” or “Run a scam test”.\n\n_(Demo AI — add GEMINI_API_KEY for live Gemini.)_`;
+  return `${sel}I can open Budgets/Connections, total spend, or Protect/Unprotect with a confirm. Try “show all agents” or “total spend”.`;
 }
 
-async function geminiReply(apiKey: string, message: string, selection?: Body["selection"], fleetSummary?: string) {
-  const system = `You are Leash AI, a friendly co-pilot in a light payment-control backoffice.
-Help non-technical users: Protected/Unprotected budgets, Connections (Claude/ChatGPT/Gmail/Stripe), Live activity exceptions.
-Never invent card numbers. Never mention Cognee, You.com, Voyage, or "harness". Prefer "Protected". Keep under 120 words.
+function extractActions(message: string): CopilotAction[] {
+  const lower = message.toLowerCase();
+  const actions: CopilotAction[] = [];
+  if (
+    lower.includes("all agents") ||
+    lower.includes("open budgets") ||
+    lower.includes("show agents") ||
+    lower.includes("budgets page")
+  ) {
+    actions.push({ type: "navigate", href: "/mandates" });
+  }
+  if (lower.includes("connection") || lower.includes("connectors") || lower.includes("what can")) {
+    actions.push({ type: "navigate", href: "/connectors" });
+  }
+  if (lower.includes("live activity") || lower.includes("ops")) {
+    actions.push({ type: "navigate", href: "/ops" });
+  }
+  if (lower.includes("home") || lower.includes("map") || lower.includes("company")) {
+    actions.push({ type: "navigate", href: "/" });
+  }
+  if (lower.includes("total spend") || lower.includes("how much") || lower.includes("sum spend")) {
+    actions.push({ type: "total_spend" });
+  }
+  if (lower.includes("protect all") || lower.includes("protect every")) {
+    actions.push({ type: "protect_all" });
+  } else if (lower.includes("unprotect")) {
+    actions.push({ type: "open_protect", intent: "unprotect" });
+  } else if (/\bprotect\b/.test(lower) && !lower.includes("settings")) {
+    actions.push({ type: "open_protect", intent: "protect" });
+  }
+  return actions;
+}
+
+async function geminiReply(
+  apiKey: string,
+  message: string,
+  selection?: Body["selection"],
+  fleetSummary?: string,
+) {
+  const system = `You are Leash AI, a sharp co-pilot for a payment-control backoffice (light Keiki UI).
+Users manage company→department→agents. Prefer "Protected". Never invent card numbers. Never say harness/Cognee/Voyage.
+Be concise (≤80 words). If they ask for totals, pages, or protect, acknowledge the action will run in the UI.
 Selection: ${JSON.stringify(selection ?? {})}
 Fleet: ${fleetSummary ?? "n/a"}`;
 
@@ -43,8 +84,14 @@ Fleet: ${fleetSummary ?? "n/a"}`;
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: `${system}\n\nUser: ${message}` }] }],
-        generationConfig: { temperature: 0.4, maxOutputTokens: 400 },
+        generationConfig: {
+          temperature: 0.3,
+          maxOutputTokens: 512,
+          // Prevent thinking tokens from eating the whole budget (empty replies / endless wait).
+          thinkingConfig: { thinkingBudget: 0 },
+        },
       }),
+      signal: AbortSignal.timeout(22000),
     },
   );
   if (!res.ok) {
@@ -52,9 +99,14 @@ Fleet: ${fleetSummary ?? "n/a"}`;
     throw new Error(`Gemini HTTP ${res.status}${err ? ` · ${err.slice(0, 120)}` : ""}`);
   }
   const json = (await res.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
   };
-  const text = json.candidates?.[0]?.content?.parts?.map((p) => p.text).join("") ?? "";
+  const parts = json.candidates?.[0]?.content?.parts ?? [];
+  const text = parts
+    .filter((p) => !p.thought && p.text)
+    .map((p) => p.text)
+    .join("")
+    .trim();
   if (!text) throw new Error("Empty Gemini response");
   return text;
 }
@@ -64,6 +116,7 @@ export async function POST(req: Request) {
   const message = (body.message || "").trim();
   if (!message) return NextResponse.json({ error: "empty" }, { status: 400 });
 
+  const actions = extractActions(message);
   const key =
     process.env.GEMINI_API_KEY?.trim() ||
     process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim() ||
@@ -73,13 +126,15 @@ export async function POST(req: Request) {
   try {
     if (key) {
       const text = await geminiReply(key, message, body.selection, body.fleetSummary);
-      return NextResponse.json({ text, provider: "gemini" });
+      return NextResponse.json({ text, provider: "gemini", actions });
     }
-    return NextResponse.json({ text: demoReply(message, body.selection), provider: "demo" });
-  } catch {
+    return NextResponse.json({ text: demoReply(message, body.selection), provider: "demo", actions });
+  } catch (e) {
+    const detail = e instanceof Error ? e.message : "unavailable";
     return NextResponse.json({
-      text: demoReply(message, body.selection) + "\n\n_(Gemini unavailable — demo reply.)_",
+      text: `${demoReply(message, body.selection)}\n\n_(Gemini: ${detail.slice(0, 80)})_`,
       provider: "demo",
+      actions,
     });
   }
 }

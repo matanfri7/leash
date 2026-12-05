@@ -1,23 +1,45 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useBo } from "./BoContext";
+import { money } from "@/components/ui";
 
 type Msg = { role: "user" | "assistant"; text: string; provider?: string };
 
+type CopilotAction =
+  | { type: "navigate"; href: string }
+  | { type: "open_protect"; agentId?: string; intent: "protect" | "unprotect" }
+  | { type: "protect_all" }
+  | { type: "total_spend" };
+
+const TIMEOUT_MS = 25000;
+
 export default function CopilotPane() {
-  const { selection, fleet, copilotMode, setCopilotMode } = useBo();
+  const router = useRouter();
+  const {
+    selection,
+    fleet,
+    agents,
+    copilotMode,
+    setCopilotMode,
+    openProtectModal,
+    setMapView,
+    select,
+    confirmProtectChange,
+  } = useBo();
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([
     {
       role: "assistant",
-      text: "Hi — I’m Leash. Enter a department on the map, protect agents, or ask me what’s unprotected.",
-      provider: "demo",
+      text: "Hi — I’m Leash. Enter a department, ask for total spend, or Protect an agent. Replies time out cleanly — no endless wait.",
+      provider: "gemini",
     },
   ]);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
@@ -27,12 +49,57 @@ export default function CopilotPane() {
     if (copilotMode !== "hidden") inputRef.current?.focus();
   }, [copilotMode, selection]);
 
+  function runActions(actions: CopilotAction[]): string[] {
+    const notes: string[] = [];
+    for (const a of actions) {
+      if (a.type === "navigate") {
+        if (a.href === "/") {
+          setMapView({ level: "company" });
+          select({ type: "page", name: "Home" });
+        }
+        router.push(a.href);
+        notes.push(`Opened ${a.href === "/mandates" ? "Budgets" : a.href === "/connectors" ? "Connections" : a.href}.`);
+      }
+      if (a.type === "total_spend") {
+        const total = agents.reduce((s, x) => s + x.spent, 0);
+        const budget = agents.reduce((s, x) => s + x.budget, 0);
+        notes.push(`Live total spend: ${money(total)} of ${money(budget)} across ${agents.length} agents.`);
+      }
+      if (a.type === "protect_all") {
+        const open = agents.filter((x) => !x.protected);
+        if (!open.length) notes.push("Every agent is already Protected.");
+        else {
+          open.forEach((x) => confirmProtectChange(x.id, true));
+          notes.push(`Protected ${open.length} agent${open.length === 1 ? "" : "s"}.`);
+        }
+      }
+      if (a.type === "open_protect") {
+        const target =
+          (a.agentId && agents.find((x) => x.id === a.agentId)) ||
+          (selection.type === "agent" ? agents.find((x) => x.id === selection.id) : undefined) ||
+          agents.find((x) => (a.intent === "protect" ? !x.protected : x.protected));
+        if (target) {
+          openProtectModal(target.id, a.intent);
+          notes.push(`Opened ${a.intent === "protect" ? "Protect" : "Unprotect"} confirm for ${target.name}.`);
+        } else {
+          notes.push("No matching agent — click one on the map first.");
+        }
+      }
+    }
+    return notes;
+  }
+
   async function send(text?: string) {
     const message = (text ?? input).trim();
     if (!message || busy) return;
     setInput("");
     setMsgs((m) => [...m, { role: "user", text: message }]);
     setBusy(true);
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
+    const timer = setTimeout(() => ac.abort(), TIMEOUT_MS);
+
     try {
       const fleetSummary = fleet
         .map(
@@ -44,18 +111,45 @@ export default function CopilotPane() {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ message, selection, fleetSummary }),
+        signal: ac.signal,
       });
-      const json = (await res.json()) as { text?: string; provider?: string; error?: string };
-      setMsgs((m) => [
-        ...m,
-        { role: "assistant", text: json.text || json.error || "No reply", provider: json.provider },
-      ]);
+      const json = (await res.json()) as {
+        text?: string;
+        provider?: string;
+        error?: string;
+        actions?: CopilotAction[];
+      };
+      const notes = runActions(json.actions ?? []);
+      const body = [json.text || json.error || "No reply", notes.length ? `\n\n${notes.join(" ")}` : ""]
+        .join("")
+        .trim();
+      setMsgs((m) => [...m, { role: "assistant", text: body, provider: json.provider || "gemini" }]);
     } catch (e) {
+      const aborted = e instanceof DOMException && e.name === "AbortError";
+      // Still try local tool intents if Gemini timed out
+      const local: CopilotAction[] = [];
+      const lower = message.toLowerCase();
+      if (lower.includes("total spend") || lower.includes("how much")) local.push({ type: "total_spend" });
+      if (lower.includes("protect all") || lower.includes("protect every")) local.push({ type: "protect_all" });
+      if (lower.includes("unprotect")) local.push({ type: "open_protect", intent: "unprotect" });
+      else if (/\bprotect\b/.test(lower)) local.push({ type: "open_protect", intent: "protect" });
+      if (lower.includes("all agents") || lower.includes("budgets")) local.push({ type: "navigate", href: "/mandates" });
+      const notes = runActions(local);
       setMsgs((m) => [
         ...m,
-        { role: "assistant", text: e instanceof Error ? e.message : "Copilot failed", provider: "demo" },
+        {
+          role: "assistant",
+          text:
+            (aborted
+              ? "Gemini took too long — I stopped Thinking and ran what I could locally."
+              : e instanceof Error
+                ? e.message
+                : "Copilot failed") + (notes.length ? `\n\n${notes.join(" ")}` : ""),
+          provider: aborted ? "local" : "demo",
+        },
       ]);
     } finally {
+      clearTimeout(timer);
       setBusy(false);
     }
   }
@@ -67,7 +161,7 @@ export default function CopilotPane() {
       ? selection.name
       : "Ready when you are";
 
-  const panel = (
+  return (
     <div
       className={`flex min-h-0 flex-col bg-white ${
         copilotMode === "fullscreen"
@@ -86,7 +180,6 @@ export default function CopilotPane() {
           className="rounded-[9px] px-2.5 py-1.5 text-xs font-medium text-[var(--leash-navy)] hover:bg-[var(--leash-canvas)]"
           onClick={(e) => {
             e.preventDefault();
-            e.stopPropagation();
             setCopilotMode((m) => (m === "fullscreen" ? "docked" : "fullscreen"));
           }}
         >
@@ -97,7 +190,6 @@ export default function CopilotPane() {
           className="rounded-[9px] px-2.5 py-1.5 text-xs font-medium text-[var(--leash-muted)] hover:bg-[var(--leash-canvas)]"
           onClick={(e) => {
             e.preventDefault();
-            e.stopPropagation();
             setCopilotMode("hidden");
           }}
         >
@@ -106,12 +198,13 @@ export default function CopilotPane() {
       </header>
 
       <div className="flex flex-wrap gap-1.5 border-b border-[var(--leash-border)] px-3 py-2">
-        {["Protect every budget", "Run a scam test", "What’s unprotected?"].map((q) => (
+        {["Total spend", "Protect all", "Show all agents", "What’s unprotected?"].map((q) => (
           <button
             key={q}
             type="button"
-            onClick={() => send(q)}
-            className="rounded-full border border-[var(--leash-border)] bg-white px-2.5 py-1 text-[11px] text-[var(--leash-navy)] hover:border-[var(--leash-blue)] hover:text-[var(--leash-blue)]"
+            disabled={busy}
+            onClick={() => void send(q)}
+            className="rounded-full border border-[var(--leash-border)] bg-white px-2.5 py-1 text-[11px] text-[var(--leash-navy)] hover:border-[var(--leash-blue)] disabled:opacity-50"
           >
             {q}
           </button>
@@ -134,7 +227,12 @@ export default function CopilotPane() {
             )}
           </div>
         ))}
-        {busy && <div className="text-xs text-[var(--leash-muted)]">Thinking…</div>}
+        {busy && (
+          <div className="flex items-center gap-2 text-xs text-[var(--leash-muted)]">
+            <span className="live-dot h-1.5 w-1.5 rounded-full bg-[var(--leash-blue)]" />
+            Thinking… <span className="text-[10px]">(max {TIMEOUT_MS / 1000}s)</span>
+          </div>
+        )}
       </div>
 
       <form
@@ -153,7 +251,8 @@ export default function CopilotPane() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Message Leash…"
-            className="min-w-0 flex-1 bg-transparent text-sm text-[var(--leash-navy)] outline-none placeholder:text-[var(--leash-muted)]"
+            disabled={busy}
+            className="min-w-0 flex-1 bg-transparent text-sm text-[var(--leash-navy)] outline-none placeholder:text-[var(--leash-muted)] disabled:opacity-60"
           />
           <button
             type="submit"
@@ -167,11 +266,8 @@ export default function CopilotPane() {
       </form>
     </div>
   );
-
-  return panel;
 }
 
-/** Revnu-style floating composer when co-pilot is hidden */
 export function FloatingComposer() {
   const { copilotMode, setCopilotMode } = useBo();
   if (copilotMode !== "hidden") return null;
