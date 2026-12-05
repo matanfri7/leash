@@ -511,6 +511,22 @@ export const CASES: Case[] = [
   },
 
   {
+    name: "coordinated: 3 agents hit an unknown merchant within the hour → +40",
+    expected: "yellow",
+    score: 65,
+    includes: ["COORDINATED_TARGETING"],
+    input: () =>
+      base({
+        req: req({ merchant: unknownShop, context: { visitedPages: [], reasoningTrace: "" } }),
+        fleet: fleetWith({
+          requests: [
+            past({ minAgo: 30, agentId: "bot-a", merchant: unknownShop, cart: [{ description: "USB-C docking station", qty: 1, unitPrice: 90 }] }),
+            past({ minAgo: 12, agentId: "bot-b", merchant: unknownShop, cart: [{ description: "Noise-cancelling headset", qty: 1, unitPrice: 120 }] }),
+          ],
+        }),
+      }),
+  },
+  {
     name: "price: another agent paid $50/seat here last week, now $75 → +25 (green)",
     expected: "green",
     score: 25,

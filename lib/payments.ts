@@ -270,6 +270,20 @@ export async function processPayment(body: PayRequestBody): Promise<PayResponse>
     });
   }
 
+  // COORDINATED_TARGETING → quarantine the merchant (shown on the dashboard's fleet view).
+  const coordinated = risk.signals.find((s) => s.code === "COORDINATED_TARGETING");
+  if (coordinated) {
+    const domain = body.merchant.domain.toLowerCase();
+    const res = await c.db.collection<{ _id: string }>("merchant_status").updateOne(
+      { _id: domain },
+      { $set: { status: "quarantined", reason: coordinated.message, at: new Date(), requestId: request._id } },
+      { upsert: true },
+    );
+    if (res.upsertedCount || res.modifiedCount) {
+      await addAlert(c, { agentId: agent._id, requestId: request._id, severity: "high", color: "red", message: `Merchant ${domain} QUARANTINED: ${coordinated.message}` });
+    }
+  }
+
   let freezeReason: string | null = null;
   if (enforced && !frozen && risk.color === "red") {
     if (risk.critical) {

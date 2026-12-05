@@ -140,7 +140,7 @@ export async function evaluate(input: EngineInput): Promise<RiskResult> {
   if (input.fleet) {
     const fleet = input.fleet;
     layers.push(coreLayer("L6", "Duplicate check", cfg, () => runL6(req, agent, mandate, fleet, cfg)));
-    layers.push(coreLayer("L7", "Fleet check", cfg, () => runL7(req, agent, fleet, cfg)));
+    layers.push(coreLayer("L7", "Fleet check", cfg, () => runL7(req, agent, fleet, cfg, new Set(registry.map((m) => m._id)))));
   }
   for (const e of input.enrichers ?? []) layers.push(enrichLayer(e, input, cfg));
 

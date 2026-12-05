@@ -4,6 +4,8 @@
  *                   per-transaction limit but together above it → +45
  *   PRICE_ABOVE_FLEET_HISTORY  an agent paid ≥ 25% less for a similar item at the same merchant
  *                   in the last 30 days → +25
+ *   COORDINATED_TARGETING  3+ different agents hit the same merchant within 60 min while it is
+ *                   unknown or flagged → +40 (and the merchant is quarantined; see lib/payments.ts)
  */
 import type { Agent, PayRequestBody, Signal } from "../types";
 import type { FleetContext, FleetRequest } from "./fleet-context";
@@ -18,7 +20,13 @@ const money = (n: number) => `$${n.toLocaleString("en-US")}`;
 const agentName = (fleet: FleetContext, id: string) => fleet.agents.find((a) => a._id === id)?.name ?? id;
 const link = (fleet: FleetContext, r: FleetRequest) => ({ label: `${agentName(fleet, r.agentId)} ${money(r.amount)}`, href: `/requests/${r._id}` });
 
-export function runL7(req: PayRequestBody, agent: Agent, fleet: FleetContext, cfg: RiskConfig): Signal[] {
+export function runL7(
+  req: PayRequestBody,
+  agent: Agent,
+  fleet: FleetContext,
+  cfg: RiskConfig,
+  knownDomains: Set<string> = new Set(),
+): Signal[] {
   const out: Signal[] = [];
   const P = cfg.points;
   const domain = req.merchant.domain.toLowerCase();
@@ -46,6 +54,27 @@ export function runL7(req: PayRequestBody, agent: Agent, fleet: FleetContext, cf
         links: parts.slice(0, 4).map((p) => link(fleet, p)),
       });
     }
+  }
+
+  // COORDINATED_TARGETING
+  const recentHere = fleet.requests.filter(
+    (r) => r.merchant.domain.toLowerCase() === domain && ago(fleet, r.createdAt) <= cfg.l7.coordinatedWindowMin * MIN,
+  );
+  const hitters = new Set([agent._id, ...recentHere.map((r) => r.agentId)]);
+  const unknown = !knownDomains.has(domain);
+  const flagged =
+    fleet.quarantined.includes(domain) ||
+    fleet.requests.some((r) => r.merchant.domain.toLowerCase() === domain && (r.color === "red" || r.status === "flagged"));
+  if (hitters.size >= cfg.l7.coordinatedAgents && (unknown || flagged)) {
+    out.push({
+      layer: "L7",
+      code: "COORDINATED_TARGETING",
+      severity: "high",
+      points: P.COORDINATED_TARGETING,
+      message: `${hitters.size} different agents sent requests to ${domain} within ${cfg.l7.coordinatedWindowMin} min, and it is ${unknown ? "an unknown merchant" : "a flagged merchant"}. Merchant quarantined.`,
+      evidence: [...hitters].map((id) => (id === agent._id ? agent.name : agentName(fleet, id))).join(", "),
+      links: recentHere.slice(0, 4).map((r) => link(fleet, r)),
+    });
   }
 
   // PRICE_ABOVE_FLEET_HISTORY

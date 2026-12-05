@@ -192,6 +192,7 @@ export async function seedDemo(c: Collections) {
     c.db.collection("merchant_reputation").deleteMany({ mode: { $ne: "live" } }), // keep real lookups (24h TTL)
     c.db.collection("scam_pages").deleteMany({}),
     c.db.collection("subscriptions").deleteMany({}),
+    c.db.collection("merchant_status").deleteMany({}),
   ]);
   await c.agents.insertMany(demoAgents());
   await c.mandates.insertMany(demoMandates());
