@@ -3,10 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Agent, Alert, PaymentRequest } from "@/lib/types";
-import { DEMO_MEMORY_INCIDENTS, loadMemoryIncidents, type MemoryIncident } from "@/lib/demo/connectors";
-import { agentLane, agentRole, MONK } from "@/lib/demo/monk";
-import { enrichRequest } from "@/lib/demo/tool-surfaces";
-import ToolEvidence from "@/components/evidence/ToolEvidence";
+import { agentLane, agentRole } from "@/lib/demo/monk";
 import { money, ScorePill, SignalList, StatusBadge, timeOf, TrustBar, useAction } from "./ui";
 
 type AgentCard = Omit<Agent, "history"> & {
@@ -24,7 +21,6 @@ export default function Dashboard() {
   const [feed, setFeed] = useState<Feed | null>(null);
   const [offline, setOffline] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [memory, setMemory] = useState<MemoryIncident[]>(DEMO_MEMORY_INCIDENTS);
   const seen = useRef<Set<string> | null>(null);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const action = useAction();
@@ -54,18 +50,11 @@ export default function Dashboard() {
         if (!stop) setOffline(e instanceof Error ? e.message : String(e));
       }
     }
-    async function mem() {
-      const { incidents } = await loadMemoryIncidents();
-      if (!stop) setMemory(incidents);
-    }
     tick();
-    mem();
     const t = setInterval(tick, 1000);
-    const m = setInterval(mem, 5000);
     return () => {
       stop = true;
       clearInterval(t);
-      clearInterval(m);
     };
   }, []);
 
@@ -92,12 +81,6 @@ export default function Dashboard() {
         </div>
 
         <div className="flex items-center gap-2">
-          <Link
-            href="/connectors"
-            className="rounded-lg border border-[var(--monk-accent-muted)]/50 px-3 py-2 text-xs font-medium text-[var(--monk-accent)] hover:bg-emerald-950/30"
-          >
-            Fleet memory
-          </Link>
           <button
             onClick={() => {
               if (confirm("Reset and reseed all demo data?")) action.run("reset", "/api/reset");
@@ -118,10 +101,6 @@ export default function Dashboard() {
           </button>
         </div>
       </header>
-
-      <p className="px-1 text-xs text-slate-500">
-        {MONK.pitch} · Buyer lens: {MONK.buyer}
-      </p>
 
       {offline && (
         <div className="rounded-lg border border-red-900/60 bg-red-950/50 px-4 py-2 text-sm text-red-200">
@@ -224,7 +203,6 @@ export default function Dashboard() {
             {feed?.requests.map((r) => {
               const open = expanded === r._id;
               const critical = r.risk.signals.some((s) => s.severity === "critical");
-              const enrichment = enrichRequest(r, memory);
               return (
                 <div
                   key={r._id}
@@ -294,7 +272,6 @@ export default function Dashboard() {
                         </div>
                       </div>
                       <SignalList signals={r.risk.signals} />
-                      <ToolEvidence enrichment={enrichment} />
                     </div>
                   )}
                 </div>

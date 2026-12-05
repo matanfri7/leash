@@ -42,10 +42,7 @@ export default function AuditPage() {
     <div className="mx-auto w-full max-w-5xl space-y-6 p-6">
       <header>
         <h1 className="text-2xl font-bold tracking-tight">Audit</h1>
-        <p className="mt-1 text-sm text-slate-400">
-          Append-only decision log for Monk SOC2 — who/what decided, score, merchant, amount. Traceable like every
-          Julia/Ryan playbook action.
-        </p>
+        <p className="mt-1 text-sm text-slate-500">Every approve, deny, and freeze — kept for review.</p>
       </header>
 
       {error && (
