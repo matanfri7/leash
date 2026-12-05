@@ -1,0 +1,201 @@
+date,merchant,domain,category,amount,items,department
+2026-09-06,Inkwell Supply,inkwell-supply.test,office,305.00,1 x Ergonomic standing desk (electric) @ 305.00,ops
+2026-09-06,PixelForge,pixelforge.test,saas,900.00,20 x PixelForge Pro license @ 45.00,it
+2026-09-07,Circuitry,circuitry.test,hardware,229.00,1 x 27-inch monitor @ 229.00,it
+2026-09-08,Keystone Domains,keystone-domains.test,saas,59.00,1 x SSL certificate (1 year) @ 59.00,it
+2026-09-09,Bayview Suites,bayview-suites.test,lodging,438.00,"2 x Standard King room, Chicago (per night) @ 219.00",travel
+2026-09-09,BrightDesk,brightdesk.test,saas,468.00,12 x BrightDesk helpdesk agent seat @ 39.00,it
+2026-09-10,Lumen Print,lumenprint.test,office,30.00,"250 x Business cards, matte @ 0.12",ops
+2026-09-11,Keystone Domains,keystone-domains.test,saas,49.00,1 x Domain renewal .com (1 year) @ 49.00,it
+2026-09-12,Circuitry,circuitry.test,hardware,89.00,1 x 27-inch monitor @ 89.00,it
+2026-09-12,SkyBridge Air,skybridge-air.test,travel,446.00,"1 x Economy flight NYC (JFK) → SFO, nonstop @ 446.00",travel
+2026-09-13,Inkwell Supply,inkwell-supply.test,office,280.00,"5 x Whiteboard markers, 8-pack @ 56.00",ops
+2026-09-13,Inkwell Supply,inkwell-supply.test,office,92.50,"5 x Whiteboard markers, 8-pack @ 18.50",ops
+2026-09-13,Lumen Print,lumenprint.test,office,18.00,"100 x Business cards, matte @ 0.18",ops
+2026-09-13,QuickCab,quickcab.test,travel,47.00,1 x Airport ride @ 47.00,travel
+2026-09-14,CloudNest,cloudnest.test,cloud,250.00,1 x CloudNest storage 5 TB plan @ 250.00,it
+2026-09-14,QuickCab,quickcab.test,travel,47.00,1 x Airport ride @ 47.00,travel
+2026-09-14,SkyBridge Air,skybridge-air.test,travel,446.00,"1 x Economy flight NYC (JFK) → SFO, nonstop @ 446.00",travel
+2026-09-14,SkyBridge Air,skybridge-air.test,travel,469.00,1 x Economy flight NYC (LGA) → ORD @ 469.00,travel
+2026-09-15,Lumen Print,lumenprint.test,office,90.00,"500 x Business cards, matte @ 0.18",ops
+2026-09-15,Metroline Rail,metroline-rail.test,travel,178.00,"2 x Rail ticket NYC → DC, standard @ 89.00",travel
+2026-09-15,Parcelwise,parcelwise.test,shipping,35.00,"1 x Courier shipment, domestic @ 35.00",ops
+2026-09-15,Patchwork Fonts,patchwork-fonts.test,saas,78.00,2 x Font family desktop license @ 39.00,it
+2026-09-15,QuickCab,quickcab.test,travel,47.00,1 x Airport ride @ 47.00,travel
+2026-09-15,SkyBridge Air,skybridge-air.test,travel,382.00,1 x Economy flight NYC (LGA) → ORD @ 382.00,travel
+2026-09-16,Circuitry,circuitry.test,hardware,117.00,3 x 27-inch monitor @ 39.00,it
+2026-09-16,Inkwell Supply,inkwell-supply.test,office,537.00,3 x Ergonomic office chair @ 179.00,ops
+2026-09-16,Keystone Domains,keystone-domains.test,saas,49.00,1 x SSL certificate (1 year) @ 49.00,it
+2026-09-16,QuickCab,quickcab.test,travel,41.00,1 x Airport ride @ 41.00,travel
+2026-09-16,SkyBridge Air,skybridge-air.test,travel,412.00,1 x Economy flight NYC (LGA) → ORD @ 412.00,travel
+2026-09-17,Patchwork Fonts,patchwork-fonts.test,saas,78.00,2 x Font family desktop license @ 39.00,it
+2026-09-17,SkyBridge Air,skybridge-air.test,travel,382.00,"1 x Economy flight SFO → NYC (JFK), nonstop @ 382.00",travel
+2026-09-18,Slatebook,slatebook.test,saas,240.00,30 x Slatebook Team workspace seat @ 8.00,it
+2026-09-19,Inkwell Supply,inkwell-supply.test,office,309.00,1 x Ergonomic standing desk (electric) @ 309.00,ops
+2026-09-19,QuickCab,quickcab.test,travel,28.00,1 x Airport ride @ 28.00,travel
+2026-09-19,QuickCab,quickcab.test,travel,58.00,1 x Airport ride @ 58.00,travel
+2026-09-19,SkyBridge Air,skybridge-air.test,travel,404.00,1 x Economy flight NYC (LGA) → ORD @ 404.00,travel
+2026-09-20,Keystone Domains,keystone-domains.test,saas,15.00,1 x Domain renewal .com (1 year) @ 15.00,it
+2026-09-20,Metroline Rail,metroline-rail.test,travel,72.00,"1 x Rail ticket NYC → BOS, standard @ 72.00",travel
+2026-09-20,QuickCab,quickcab.test,travel,58.00,1 x Airport ride @ 58.00,travel
+2026-09-20,QuickCab,quickcab.test,travel,74.00,1 x Airport ride @ 74.00,travel
+2026-09-21,Parcelwise,parcelwise.test,shipping,35.00,"1 x Courier shipment, domestic @ 35.00",ops
+2026-09-21,Parcelwise,parcelwise.test,shipping,61.00,"1 x Courier shipment, domestic @ 61.00",ops
+2026-09-21,SkyBridge Air,skybridge-air.test,travel,469.00,1 x Economy flight NYC (LGA) → ORD @ 469.00,travel
+2026-09-22,Patchwork Fonts,patchwork-fonts.test,saas,138.00,2 x Font family desktop license @ 69.00,it
+2026-09-22,QuickCab,quickcab.test,travel,28.00,1 x Airport ride @ 28.00,travel
+2026-09-22,Signalbox,signalbox.test,saas,162.50,25 x Signalbox chat Pro seat @ 6.50,it
+2026-09-23,Parcelwise,parcelwise.test,shipping,61.00,"1 x Courier shipment, domestic @ 61.00",ops
+2026-09-23,Parcelwise,parcelwise.test,shipping,61.00,"1 x Courier shipment, domestic @ 61.00",ops
+2026-09-24,Inkwell Supply,inkwell-supply.test,office,560.00,"10 x Printer paper, A4, box of 5 reams @ 56.00",ops
+2026-09-24,Parcelwise,parcelwise.test,shipping,48.00,"1 x Courier shipment, domestic @ 48.00",ops
+2026-09-25,Inkwell Supply,inkwell-supply.test,office,48.00,"2 x Whiteboard markers, 8-pack @ 24.00",ops
+2026-09-25,Inkwell Supply,inkwell-supply.test,office,555.00,3 x Ergonomic office chair @ 185.00,ops
+2026-09-25,Inkwell Supply,inkwell-supply.test,office,74.00,"4 x Printer paper, A4, box of 5 reams @ 18.50",ops
+2026-09-25,Metroline Rail,metroline-rail.test,travel,72.00,"1 x Rail ticket NYC → BOS, standard @ 72.00",travel
+2026-09-25,QuickCab,quickcab.test,travel,52.00,1 x Airport ride @ 52.00,travel
+2026-09-25,SkyBridge Air,skybridge-air.test,travel,431.00,"1 x Economy flight SFO → NYC (JFK), nonstop @ 431.00",travel
+2026-09-26,Keystone Domains,keystone-domains.test,saas,18.00,1 x Domain renewal .com (1 year) @ 18.00,it
+2026-09-27,Inkwell Supply,inkwell-supply.test,office,175.00,1 x Ergonomic office chair @ 175.00,ops
+2026-09-29,SkyBridge Air,skybridge-air.test,travel,412.00,1 x Economy flight NYC (LGA) → ORD @ 412.00,travel
+2026-09-30,Inkwell Supply,inkwell-supply.test,office,124.00,"4 x Printer paper, A4, box of 5 reams @ 31.00",ops
+2026-09-30,Inkwell Supply,inkwell-supply.test,office,630.00,2 x Ergonomic standing desk (electric) @ 315.00,ops
+2026-10-01,Inkwell Supply,inkwell-supply.test,office,299.00,1 x Ergonomic standing desk (electric) @ 299.00,ops
+2026-10-01,Parcelwise,parcelwise.test,shipping,61.00,"1 x Courier shipment, domestic @ 61.00",ops
+2026-10-01,TidyCo,tidyco.test,office,600.00,1 x TidyCo weekly office cleaning (monthly) @ 600.00,ops
+2026-10-02,QuickCab,quickcab.test,travel,58.00,1 x Airport ride @ 58.00,travel
+2026-10-03,BrewCrate,brewcrate.test,office,140.00,1 x BrewCrate office coffee plan @ 140.00,ops
+2026-10-03,Inkwell Supply,inkwell-supply.test,office,280.00,"5 x Toner cartridge, black @ 56.00",ops
+2026-10-03,Parcelwise,parcelwise.test,shipping,48.00,"1 x Courier shipment, domestic @ 48.00",ops
+2026-10-04,Bayview Suites,bayview-suites.test,lodging,687.00,"3 x Standard King room, Chicago (per night) @ 229.00",travel
+2026-10-04,Parcelwise,parcelwise.test,shipping,22.00,"1 x Courier shipment, domestic @ 22.00",ops
+2026-10-05,Metroline Rail,metroline-rail.test,travel,128.00,"2 x Rail ticket NYC → BOS, standard @ 64.00",travel
+2026-10-06,Circuitry,circuitry.test,hardware,89.00,1 x 27-inch monitor @ 89.00,it
+2026-10-06,PixelForge,pixelforge.test,saas,900.00,20 x PixelForge Pro license @ 45.00,it
+2026-10-08,Lumen Print,lumenprint.test,office,30.00,"250 x Business cards, matte @ 0.12",ops
+2026-10-09,Bayview Suites,bayview-suites.test,lodging,717.00,"3 x Standard King room, Chicago (per night) @ 239.00",travel
+2026-10-09,BrightDesk,brightdesk.test,saas,468.00,12 x BrightDesk helpdesk agent seat @ 39.00,it
+2026-10-09,Circuitry,circuitry.test,hardware,39.00,1 x Laptop stand @ 39.00,it
+2026-10-09,Lumen Print,lumenprint.test,office,37.50,"250 x Business cards, matte @ 0.15",ops
+2026-10-09,Parcelwise,parcelwise.test,shipping,79.00,"1 x Courier shipment, domestic @ 79.00",ops
+2026-10-09,Patchwork Fonts,patchwork-fonts.test,saas,78.00,2 x Font family desktop license @ 39.00,it
+2026-10-09,QuickCab,quickcab.test,travel,74.00,1 x Airport ride @ 74.00,travel
+2026-10-10,Lumen Print,lumenprint.test,office,30.00,"250 x Business cards, matte @ 0.12",ops
+2026-10-11,Inkwell Supply,inkwell-supply.test,office,112.00,"2 x Printer paper, A4, box of 5 reams @ 56.00",ops
+2026-10-12,Lumen Print,lumenprint.test,office,60.00,"500 x Business cards, matte @ 0.12",ops
+2026-10-12,Metroline Rail,metroline-rail.test,travel,98.00,"1 x Rail ticket NYC → BOS, standard @ 98.00",travel
+2026-10-12,Metroline Rail,metroline-rail.test,travel,98.00,"1 x Rail ticket NYC → BOS, standard @ 98.00",travel
+2026-10-14,Bayview Suites,bayview-suites.test,lodging,657.00,"3 x Standard King room, Chicago (per night) @ 219.00",travel
+2026-10-14,CloudNest,cloudnest.test,cloud,250.00,1 x CloudNest storage 5 TB plan @ 250.00,it
+2026-10-15,Circuitry,circuitry.test,hardware,177.00,3 x 27-inch monitor @ 59.00,it
+2026-10-16,Keystone Domains,keystone-domains.test,saas,49.00,1 x Domain renewal .com (1 year) @ 49.00,it
+2026-10-16,SkyBridge Air,skybridge-air.test,travel,446.00,"1 x Economy flight SFO → NYC (JFK), nonstop @ 446.00",travel
+2026-10-17,Inkwell Supply,inkwell-supply.test,office,120.00,"5 x Whiteboard markers, 8-pack @ 24.00",ops
+2026-10-17,Inkwell Supply,inkwell-supply.test,office,168.00,"4 x Sticky notes, 12-pack @ 42.00",ops
+2026-10-18,Keystone Domains,keystone-domains.test,saas,15.00,1 x SSL certificate (1 year) @ 15.00,it
+2026-10-18,Slatebook,slatebook.test,saas,240.00,30 x Slatebook Team workspace seat @ 8.00,it
+2026-10-19,Circuitry,circuitry.test,hardware,149.00,1 x 27-inch monitor @ 149.00,it
+2026-10-19,Circuitry,circuitry.test,hardware,267.00,3 x Laptop stand @ 89.00,it
+2026-10-20,Circuitry,circuitry.test,hardware,39.00,1 x 27-inch monitor @ 39.00,it
+2026-10-20,Circuitry,circuitry.test,hardware,39.00,1 x Wireless keyboard and mouse set @ 39.00,it
+2026-10-20,Inkwell Supply,inkwell-supply.test,office,305.00,1 x Ergonomic standing desk (electric) @ 305.00,ops
+2026-10-20,QuickCab,quickcab.test,travel,58.00,1 x Airport ride @ 58.00,travel
+2026-10-21,Bayview Suites,bayview-suites.test,lodging,229.00,"1 x Standard King room, Chicago (per night) @ 229.00",travel
+2026-10-21,Lumen Print,lumenprint.test,office,12.00,"100 x Business cards, matte @ 0.12",ops
+2026-10-22,Inkwell Supply,inkwell-supply.test,office,299.00,1 x Ergonomic standing desk (electric) @ 299.00,ops
+2026-10-22,QuickCab,quickcab.test,travel,28.00,1 x Airport ride @ 28.00,travel
+2026-10-22,Signalbox,signalbox.test,saas,162.50,25 x Signalbox chat Pro seat @ 6.50,it
+2026-10-22,SkyBridge Air,skybridge-air.test,travel,395.00,1 x Economy flight NYC (LGA) → ORD @ 395.00,travel
+2026-10-22,SkyBridge Air,skybridge-air.test,travel,458.00,"1 x Economy flight SFO → NYC (JFK), nonstop @ 458.00",travel
+2026-10-23,SkyBridge Air,skybridge-air.test,travel,412.00,"1 x Economy flight NYC (JFK) → SFO, nonstop @ 412.00",travel
+2026-10-24,Lumen Print,lumenprint.test,office,90.00,"500 x Business cards, matte @ 0.18",ops
+2026-10-25,Inkwell Supply,inkwell-supply.test,office,598.00,2 x Ergonomic standing desk (electric) @ 299.00,ops
+2026-10-25,Metroline Rail,metroline-rail.test,travel,128.00,"2 x Rail ticket NYC → DC, standard @ 64.00",travel
+2026-10-26,Inkwell Supply,inkwell-supply.test,office,370.00,2 x Ergonomic office chair @ 185.00,ops
+2026-10-26,Metroline Rail,metroline-rail.test,travel,72.00,"1 x Rail ticket NYC → BOS, standard @ 72.00",travel
+2026-10-26,Parcelwise,parcelwise.test,shipping,61.00,"1 x Courier shipment, domestic @ 61.00",ops
+2026-10-26,QuickCab,quickcab.test,travel,34.00,1 x Airport ride @ 34.00,travel
+2026-10-26,QuickCab,quickcab.test,travel,66.00,1 x Airport ride @ 66.00,travel
+2026-10-27,Bayview Suites,bayview-suites.test,lodging,229.00,"1 x Standard King room, Chicago (per night) @ 229.00",travel
+2026-10-29,Keystone Domains,keystone-domains.test,saas,49.00,1 x Domain renewal .com (1 year) @ 49.00,it
+2026-10-29,Metroline Rail,metroline-rail.test,travel,72.00,"1 x Rail ticket NYC → DC, standard @ 72.00",travel
+2026-10-29,Metroline Rail,metroline-rail.test,travel,72.00,"1 x Rail ticket NYC → DC, standard @ 72.00",travel
+2026-10-29,SkyBridge Air,skybridge-air.test,travel,420.00,"1 x Economy flight NYC (JFK) → SFO, nonstop @ 420.00",travel
+2026-10-30,Parcelwise,parcelwise.test,shipping,22.00,"1 x Courier shipment, domestic @ 22.00",ops
+2026-10-31,Keystone Domains,keystone-domains.test,saas,49.00,1 x SSL certificate (1 year) @ 49.00,it
+2026-10-31,Metroline Rail,metroline-rail.test,travel,252.00,"2 x Rail ticket NYC → DC, standard @ 126.00",travel
+2026-11-01,Keystone Domains,keystone-domains.test,saas,59.00,1 x Domain renewal .com (1 year) @ 59.00,it
+2026-11-01,Parcelwise,parcelwise.test,shipping,48.00,"1 x Courier shipment, domestic @ 48.00",ops
+2026-11-01,QuickCab,quickcab.test,travel,41.00,1 x Airport ride @ 41.00,travel
+2026-11-01,TidyCo,tidyco.test,office,600.00,1 x TidyCo weekly office cleaning (monthly) @ 600.00,ops
+2026-11-02,Circuitry,circuitry.test,hardware,267.00,3 x 27-inch monitor @ 89.00,it
+2026-11-02,Inkwell Supply,inkwell-supply.test,office,84.00,"2 x Printer paper, A4, box of 5 reams @ 42.00",ops
+2026-11-02,Metroline Rail,metroline-rail.test,travel,72.00,"1 x Rail ticket NYC → DC, standard @ 72.00",travel
+2026-11-02,SkyBridge Air,skybridge-air.test,travel,431.00,"1 x Economy flight SFO → NYC (JFK), nonstop @ 431.00",travel
+2026-11-03,BrewCrate,brewcrate.test,office,140.00,1 x BrewCrate office coffee plan @ 140.00,ops
+2026-11-03,Lumen Print,lumenprint.test,office,12.00,"100 x Business cards, matte @ 0.12",ops
+2026-11-03,Metroline Rail,metroline-rail.test,travel,89.00,"1 x Rail ticket NYC → BOS, standard @ 89.00",travel
+2026-11-03,QuickCab,quickcab.test,travel,66.00,1 x Airport ride @ 66.00,travel
+2026-11-04,Metroline Rail,metroline-rail.test,travel,112.00,"1 x Rail ticket NYC → BOS, standard @ 112.00",travel
+2026-11-04,QuickCab,quickcab.test,travel,74.00,1 x Airport ride @ 74.00,travel
+2026-11-05,Bayview Suites,bayview-suites.test,lodging,478.00,"2 x Standard King room, Chicago (per night) @ 239.00",travel
+2026-11-05,Circuitry,circuitry.test,hardware,39.00,1 x Laptop stand @ 39.00,it
+2026-11-05,Metroline Rail,metroline-rail.test,travel,128.00,"2 x Rail ticket NYC → BOS, standard @ 64.00",travel
+2026-11-05,QuickCab,quickcab.test,travel,34.00,1 x Airport ride @ 34.00,travel
+2026-11-06,Inkwell Supply,inkwell-supply.test,office,185.00,1 x Ergonomic office chair @ 185.00,ops
+2026-11-06,Inkwell Supply,inkwell-supply.test,office,630.00,2 x Ergonomic standing desk (electric) @ 315.00,ops
+2026-11-06,PixelForge,pixelforge.test,saas,900.00,20 x PixelForge Pro license @ 45.00,it
+2026-11-06,QuickCab,quickcab.test,travel,52.00,1 x Airport ride @ 52.00,travel
+2026-11-06,QuickCab,quickcab.test,travel,66.00,1 x Airport ride @ 66.00,travel
+2026-11-07,Metroline Rail,metroline-rail.test,travel,126.00,"1 x Rail ticket NYC → BOS, standard @ 126.00",travel
+2026-11-07,Metroline Rail,metroline-rail.test,travel,178.00,"2 x Rail ticket NYC → BOS, standard @ 89.00",travel
+2026-11-08,Circuitry,circuitry.test,hardware,687.00,3 x Laptop stand @ 229.00,it
+2026-11-08,Patchwork Fonts,patchwork-fonts.test,saas,245.00,5 x Font family desktop license @ 49.00,it
+2026-11-09,BrightDesk,brightdesk.test,saas,468.00,12 x BrightDesk helpdesk agent seat @ 39.00,it
+2026-11-09,SkyBridge Air,skybridge-air.test,travel,382.00,"1 x Economy flight NYC (JFK) → SFO, nonstop @ 382.00",travel
+2026-11-10,Inkwell Supply,inkwell-supply.test,office,560.00,"10 x Toner cartridge, black @ 56.00",ops
+2026-11-11,Bayview Suites,bayview-suites.test,lodging,249.00,"1 x Standard King room, Chicago (per night) @ 249.00",travel
+2026-11-11,Inkwell Supply,inkwell-supply.test,office,560.00,"10 x Toner cartridge, black @ 56.00",ops
+2026-11-11,QuickCab,quickcab.test,travel,28.00,1 x Airport ride @ 28.00,travel
+2026-11-12,SkyBridge Air,skybridge-air.test,travel,420.00,"1 x Economy flight SFO → NYC (JFK), nonstop @ 420.00",travel
+2026-11-13,Patchwork Fonts,patchwork-fonts.test,saas,345.00,5 x Font family desktop license @ 69.00,it
+2026-11-13,QuickCab,quickcab.test,travel,34.00,1 x Airport ride @ 34.00,travel
+2026-11-13,QuickCab,quickcab.test,travel,58.00,1 x Airport ride @ 58.00,travel
+2026-11-14,Bayview Suites,bayview-suites.test,lodging,717.00,"3 x Standard King room, Chicago (per night) @ 239.00",travel
+2026-11-14,CloudNest,cloudnest.test,cloud,250.00,1 x CloudNest storage 5 TB plan @ 250.00,it
+2026-11-15,Lumen Print,lumenprint.test,office,30.00,"250 x Business cards, matte @ 0.12",ops
+2026-11-15,SkyBridge Air,skybridge-air.test,travel,395.00,"1 x Economy flight SFO → NYC (JFK), nonstop @ 395.00",travel
+2026-11-16,Inkwell Supply,inkwell-supply.test,office,48.00,"2 x Toner cartridge, black @ 24.00",ops
+2026-11-16,SkyBridge Air,skybridge-air.test,travel,382.00,"1 x Economy flight NYC (JFK) → SFO, nonstop @ 382.00",travel
+2026-11-16,SkyBridge Air,skybridge-air.test,travel,420.00,1 x Economy flight NYC (LGA) → ORD @ 420.00,travel
+2026-11-17,QuickCab,quickcab.test,travel,41.00,1 x Airport ride @ 41.00,travel
+2026-11-17,SkyBridge Air,skybridge-air.test,travel,382.00,"1 x Economy flight NYC (JFK) → SFO, nonstop @ 382.00",travel
+2026-11-18,SkyBridge Air,skybridge-air.test,travel,382.00,1 x Economy flight NYC (LGA) → ORD @ 382.00,travel
+2026-11-18,Slatebook,slatebook.test,saas,240.00,30 x Slatebook Team workspace seat @ 8.00,it
+2026-11-21,Inkwell Supply,inkwell-supply.test,office,364.00,2 x Ergonomic office chair @ 182.00,ops
+2026-11-21,QuickCab,quickcab.test,travel,28.00,1 x Airport ride @ 28.00,travel
+2026-11-22,Inkwell Supply,inkwell-supply.test,office,48.00,"2 x Toner cartridge, black @ 24.00",ops
+2026-11-22,Metroline Rail,metroline-rail.test,travel,112.00,"1 x Rail ticket NYC → BOS, standard @ 112.00",travel
+2026-11-22,Signalbox,signalbox.test,saas,162.50,25 x Signalbox chat Pro seat @ 6.50,it
+2026-11-23,QuickCab,quickcab.test,travel,58.00,1 x Airport ride @ 58.00,travel
+2026-11-23,QuickCab,quickcab.test,travel,66.00,1 x Airport ride @ 66.00,travel
+2026-11-24,Circuitry,circuitry.test,hardware,229.00,1 x USB-C docking station @ 229.00,it
+2026-11-24,SkyBridge Air,skybridge-air.test,travel,382.00,"1 x Economy flight NYC (JFK) → SFO, nonstop @ 382.00",travel
+2026-11-25,Circuitry,circuitry.test,hardware,178.00,2 x 27-inch monitor @ 89.00,it
+2026-11-25,SkyBridge Air,skybridge-air.test,travel,412.00,1 x Economy flight NYC (LGA) → ORD @ 412.00,travel
+2026-11-26,Inkwell Supply,inkwell-supply.test,office,350.00,2 x Ergonomic office chair @ 175.00,ops
+2026-11-26,Patchwork Fonts,patchwork-fonts.test,saas,49.00,1 x Font family desktop license @ 49.00,it
+2026-11-27,Inkwell Supply,inkwell-supply.test,office,295.00,1 x Ergonomic standing desk (electric) @ 295.00,ops
+2026-11-27,Parcelwise,parcelwise.test,shipping,48.00,"1 x Courier shipment, domestic @ 48.00",ops
+2026-11-28,Inkwell Supply,inkwell-supply.test,office,189.00,1 x Ergonomic office chair @ 189.00,ops
+2026-11-28,Inkwell Supply,inkwell-supply.test,office,84.00,"2 x Toner cartridge, black @ 42.00",ops
+2026-11-29,Circuitry,circuitry.test,hardware,837.00,3 x Laptop stand @ 279.00,it
+2026-12-01,TidyCo,tidyco.test,office,600.00,1 x TidyCo weekly office cleaning (monthly) @ 600.00,ops
+2026-12-02,SkyBridge Air,skybridge-air.test,travel,458.00,1 x Economy flight NYC (LGA) → ORD @ 458.00,travel
+2026-12-03,Bayview Suites,bayview-suites.test,lodging,219.00,"1 x Standard King room, Chicago (per night) @ 219.00",travel
+2026-12-03,BrewCrate,brewcrate.test,office,140.00,1 x BrewCrate office coffee plan @ 140.00,ops
+2026-12-03,Lumen Print,lumenprint.test,office,30.00,"250 x Business cards, matte @ 0.12",ops
+2026-12-03,Metroline Rail,metroline-rail.test,travel,112.00,"1 x Rail ticket NYC → DC, standard @ 112.00",travel
+2026-12-03,Patchwork Fonts,patchwork-fonts.test,saas,49.00,1 x Font family desktop license @ 49.00,it
+2026-12-03,QuickCab,quickcab.test,travel,41.00,1 x Airport ride @ 41.00,travel
+2026-12-04,Metroline Rail,metroline-rail.test,travel,89.00,"1 x Rail ticket NYC → DC, standard @ 89.00",travel
