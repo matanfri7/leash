@@ -442,6 +442,7 @@ export type ConnectorKind =
   | "claude"
   | "chatgpt"
   | "grok"
+  | "muse"
   | "meta-ads"
   | "instagram-ads"
   | "google-ads"
@@ -503,6 +504,17 @@ export const USER_CONNECTORS: UserConnector[] = [
     protected: true,
     note: "xAI agents join the same spend gate",
     useCase: "Grok travel & Google Ads agents on one Protected rail with Claude and ChatGPT.",
+  },
+  {
+    id: "muse",
+    name: "Muse (Oasis)",
+    kind: "muse",
+    group: "Agent platforms",
+    status: "off",
+    protected: false,
+    note: "Oasis teammates spend only after Leash says yes",
+    useCase:
+      "Connect Muse / Oasis agents to Leash so workspace teammates cannot pull a card alone. Demo OAuth mirrors Muse connector consent; production uses Oasis MCP (docs.joinoasis.com/mcp) plus a Leash spend gate on each teammate tool.",
   },
   {
     id: "meta-ads",

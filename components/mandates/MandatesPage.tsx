@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ChannelLogo } from "@/components/brand/ChannelLogos";
 import { ServiceLogo } from "@/components/brand/ServiceLogos";
@@ -161,17 +162,25 @@ function AgentRow({
             </div>
           </div>
         </button>
-        <button
-          type="button"
-          onClick={onProtect}
-          className={`rounded-[9px] px-2.5 py-1 text-[11px] font-bold ${
-            agent.protected
-              ? "bg-[var(--leash-blue)] text-white"
-              : "bg-[var(--leash-canvas)] text-[var(--leash-muted)] ring-1 ring-[var(--leash-border)]"
-          }`}
-        >
-          {agent.protected ? "Protected" : "Unprotected"}
-        </button>
+        <div className="flex items-center gap-2">
+          <Link
+            href={`/agents/${agent.beId ?? agent.id}`}
+            className="rounded-[9px] bg-[var(--leash-navy)] px-2.5 py-1 text-[11px] font-semibold text-white"
+          >
+            Detail
+          </Link>
+          <button
+            type="button"
+            onClick={onProtect}
+            className={`rounded-[9px] px-2.5 py-1 text-[11px] font-bold ${
+              agent.protected
+                ? "bg-[var(--leash-blue)] text-white"
+                : "bg-[var(--leash-canvas)] text-[var(--leash-muted)] ring-1 ring-[var(--leash-border)]"
+            }`}
+          >
+            {agent.protected ? "Protected" : "Unprotected"}
+          </button>
+        </div>
       </div>
       <div className="mt-3 flex justify-between font-mono text-sm">
         <span>{money(agent.spent)}</span>

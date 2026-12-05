@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { money, timeOf, useAction } from "./ui";
 import { useBo } from "@/components/shell/BoContext";
@@ -430,47 +431,59 @@ export default function Dashboard() {
 function AgentChip({ agent, delay }: { agent: FleetAgent; delay: number }) {
   const { openProtectModal, select, setMapView } = useBo();
   const pct = Math.min(100, Math.round((agent.spent / Math.max(1, agent.budget)) * 100));
+  const detailHref = `/agents/${agent.beId ?? agent.id}`;
 
   return (
-    <button
-      type="button"
+    <div
       style={{ animationDelay: `${delay}ms` }}
-      className="agent-pop group flex w-full items-center gap-3 rounded-[10px] bg-white px-2.5 py-2 text-left shadow-sm ring-1 ring-[var(--leash-border)] transition-transform hover:-translate-y-0.5 hover:ring-[var(--leash-blue)]"
-      onClick={() => {
-        select({ type: "agent", id: agent.id, name: agent.name });
-        setMapView({ level: "dept", deptId: agent.deptId as DeptId });
-        openProtectModal(agent.id, agent.protected ? "settings" : "protect");
-      }}
+      className="agent-pop flex w-full items-center gap-2 rounded-[10px] bg-white px-2.5 py-2 shadow-sm ring-1 ring-[var(--leash-border)] transition-transform hover:-translate-y-0.5 hover:ring-[var(--leash-blue)]"
     >
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-semibold text-[var(--leash-navy)] group-hover:text-[var(--leash-blue)]">
-          {agent.name}
+      <button
+        type="button"
+        className="group flex min-w-0 flex-1 items-center gap-3 text-left"
+        onClick={() => {
+          select({ type: "agent", id: agent.id, name: agent.name });
+          setMapView({ level: "dept", deptId: agent.deptId as DeptId });
+          openProtectModal(agent.id, agent.protected ? "settings" : "protect");
+        }}
+      >
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm font-semibold text-[var(--leash-navy)] group-hover:text-[var(--leash-blue)]">
+            {agent.name}
+          </div>
+          <div className="mt-0.5 flex items-center gap-1.5">
+            <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-medium ${PLATFORM_TINT[agent.platform]}`}>
+              {PLATFORM_LABEL[agent.platform]}
+            </span>
+            <span
+              className={`text-[10px] font-bold ${agent.protected ? "text-[var(--leash-ok)]" : "text-[var(--leash-muted)]"}`}
+            >
+              {agent.protected ? "PROTECTED" : "OPEN"}
+            </span>
+          </div>
         </div>
-        <div className="mt-0.5 flex items-center gap-1.5">
-          <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-medium ${PLATFORM_TINT[agent.platform]}`}>
-            {PLATFORM_LABEL[agent.platform]}
-          </span>
-          <span
-            className={`text-[10px] font-bold ${agent.protected ? "text-[var(--leash-ok)]" : "text-[var(--leash-muted)]"}`}
-          >
-            {agent.protected ? "PROTECTED" : "OPEN"}
-          </span>
+        <div className="w-16 shrink-0">
+          <div className="mb-0.5 text-right font-mono text-[10px] text-[var(--leash-muted)]">
+            {money(Math.round(agent.spent))}
+          </div>
+          <div className="h-1 overflow-hidden rounded-full bg-[var(--leash-canvas)]">
+            <div
+              className="h-full rounded-full"
+              style={{
+                width: `${pct}%`,
+                background: agent.protected ? "var(--leash-blue)" : "#94a3b8",
+              }}
+            />
+          </div>
         </div>
-      </div>
-      <div className="w-20 shrink-0">
-        <div className="mb-0.5 text-right font-mono text-[10px] text-[var(--leash-muted)]">
-          {money(Math.round(agent.spent))}
-        </div>
-        <div className="h-1 overflow-hidden rounded-full bg-[var(--leash-canvas)]">
-          <div
-            className="h-full rounded-full"
-            style={{
-              width: `${pct}%`,
-              background: agent.protected ? "var(--leash-blue)" : "#94a3b8",
-            }}
-          />
-        </div>
-      </div>
-    </button>
+      </button>
+      <Link
+        href={detailHref}
+        className="shrink-0 rounded-[8px] bg-[var(--leash-navy)] px-2.5 py-1.5 text-[10px] font-semibold text-white"
+        onClick={(e) => e.stopPropagation()}
+      >
+        Detail
+      </Link>
+    </div>
   );
 }

@@ -267,14 +267,12 @@ function DeptView({
                           >
                             {a.protected ? "Protected" : "Unprotected"}
                           </button>
-                          {a.beId && (
-                            <Link
-                              href={`/agents/${a.beId}`}
-                              className="rounded-[8px] bg-[var(--leash-navy)] px-2.5 py-1.5 text-[10px] font-semibold text-white"
-                            >
-                              Detail
-                            </Link>
-                          )}
+                          <Link
+                            href={`/agents/${a.beId ?? a.id}`}
+                            className="rounded-[8px] bg-[var(--leash-navy)] px-2.5 py-1.5 text-[10px] font-semibold text-white"
+                          >
+                            Detail
+                          </Link>
                         </div>
                       </div>
                     );

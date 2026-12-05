@@ -34,6 +34,15 @@ export function ServiceLogo({ kind, size = 28 }: { kind: ConnectorKind; size?: n
           <path d="M9 22V10h5.5c3 0 5 1.6 5 4.2 0 1.7-.8 3-2.2 3.7L22 22h-3.4l-3.8-4.2H12.5V22H9zm3.5-7.2h1.8c1.2 0 1.9-.6 1.9-1.5s-.7-1.5-1.9-1.5h-1.8v3z" fill="#fff" />
         </svg>
       );
+    case "muse":
+      return (
+        <svg width={s} height={s} viewBox="0 0 32 32" aria-hidden>
+          <rect width="32" height="32" rx="8" fill="#0B1F3A" />
+          <circle cx="16" cy="14" r="5.5" fill="none" stroke="#7DD3FC" strokeWidth="2" />
+          <path d="M10 23c1.8-3 4-4.5 6-4.5S20.2 20 22 23" fill="none" stroke="#F0ABFC" strokeWidth="2" strokeLinecap="round" />
+          <circle cx="16" cy="14" r="2" fill="#F0ABFC" />
+        </svg>
+      );
     case "gmail":
       return (
         <svg width={s} height={s} viewBox="0 0 32 32" aria-hidden>
