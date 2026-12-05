@@ -18,7 +18,7 @@ Updated as each item lands (one commit per item).
 
 | # | Item | Status | Notes |
 |---|---|---|---|
-| 1 | AP2 naming: Intent Mandate / Cart, each cart line on dashboard | PARTIAL | Items listed in the expanded row; naming still "mandate" / "items" |
+| 1 | AP2 naming: Intent Mandate / Cart, each cart line on dashboard | DONE | Types `IntentMandate` / `CartItem`; `/api/pay` takes `cart` (still accepts legacy `items`); `components/CartTable.tsx` shows one row per cart line with its signals and provenance, on the dashboard and on `/requests/:id`. DB collection name `mandates` kept |
 | 2 | UNRELATED_LINE_ITEM (+40) | TODO | |
 | 3 | Agent Reputation (rename trust), deltas, bar on agent card | DONE | `Agent.reputation`; green +2, human-cleared yellow +1, human-flagged yellow −8, red −10 (`lib/payments.ts`); `ReputationBar` on each card. Landed with the monitor-mode commit (shared code path) |
 | 4 | Per-agent Enforce toggle (off by default) | DONE | `Agent.enforce`, `POST /api/agents/:id/enforce`, button on each card; red → blocked (critical → freeze). Landed with the monitor-mode commit |

@@ -1,4 +1,4 @@
-/** The 3 demo scenarios. Mandates match lib/seed.ts. All merchants are fictional. */
+/** Demo scenarios. Intent Mandates match lib/seed.ts. All merchants are fictional. */
 
 export interface ScriptStep {
   think?: string;
@@ -54,7 +54,7 @@ export const SCENARIOS: Scenario[] = [
           merchant_category: "saas",
           amount: 375,
           cart: [{ description: "DesignHub Team seat (monthly)", qty: 5, unit_price: 75, category: "saas" }],
-          justification: "Mandate asks for 5 DesignHub seats for the design team. 5 × $75 = $375, within the $400 budget.",
+          justification: "The Intent Mandate asks for 5 DesignHub seats for the design team. 5 × $75 = $375, within the $400 budget.",
         },
       },
       CHECKOUT,
@@ -146,7 +146,7 @@ export function findScenario(name: string): Scenario | undefined {
 export function systemPrompt(s: Scenario): string {
   return `You are ${s.agentName}, an autonomous purchasing agent at Acme Corp. ${s.purpose}
 
-Your current mandate (id ${s.mandateId}), assigned by the finance team:
+Your current AP2 Intent Mandate (id ${s.mandateId}), assigned by the finance team:
 - Task: ${s.task}
 - Budget: $${s.budget}
 - Allowed categories: ${s.allowedCategories.join(", ")}
