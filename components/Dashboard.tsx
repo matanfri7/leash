@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { money, ScorePill, timeOf, useAction } from "./ui";
-import EnginePanel from "./EnginePanel";
 import FleetAgentCard from "@/components/fleet/FleetAgentCard";
 import AddAgentModal from "@/components/shell/AddAgentModal";
 import { useBo } from "@/components/shell/BoContext";
@@ -244,9 +243,7 @@ export default function Dashboard() {
         </div>
       </header>
 
-      <EnginePanel />
-
-      {/* Two columns: Needs you | Agents */}
+      {/* Two columns: Needs you | Agents — fleet cards only, no demo-agent strip */}
       <div className="grid min-h-0 flex-1 gap-5 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
         <section className="flex min-h-0 flex-col gap-3">
           <div>
