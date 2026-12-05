@@ -75,8 +75,17 @@ function wantsSpend(lower: string) {
     lower.includes("how much") ||
     lower.includes("sum spend") ||
     lower.includes("spend today") ||
+    lower.includes("money spent") ||
+    lower.includes("what's our spend") ||
+    lower.includes("whats our spend") ||
     (lower.includes("money") && (lower.includes("overall") || lower.includes("total") || lower.includes("all"))) ||
-    (lower.includes("spend") && (lower.includes("total") || lower.includes("overall") || lower.includes("all")))
+    (lower.includes("spend") &&
+      (lower.includes("total") ||
+        lower.includes("overall") ||
+        lower.includes("all") ||
+        lower.includes("today") ||
+        lower.includes("?"))) ||
+    (lower.includes("budget") && (lower.includes("left") || lower.includes("remain") || lower.includes("how")))
   );
 }
 
@@ -84,7 +93,10 @@ function wantsFlags(lower: string) {
   return (
     lower.includes("flag") ||
     lower.includes("flagged") ||
-    (lower.includes("ads") && (lower.includes("warn") || lower.includes("critical") || lower.includes("problem"))) ||
+    lower.includes("warning") ||
+    lower.includes("critical") ||
+    (lower.includes("ads") &&
+      (lower.includes("warn") || lower.includes("critical") || lower.includes("problem") || lower.includes("issue"))) ||
     lower.includes("what's wrong") ||
     lower.includes("whats wrong")
   );
@@ -507,33 +519,65 @@ export function CopilotChatProvider({ children }: { children: ReactNode }) {
           actions?: CopilotAction[];
           links?: CopilotLink[];
         };
-        const serverActions = json.actions?.length ? json.actions : extractLocalActions(message);
+        const provider = json.provider || "gemini";
+        // Always prefer BO tool actions for spend/flags/held, even when Gemini failed → demo
+        let serverActions = json.actions?.length ? json.actions : extractLocalActions(message);
+        if (provider === "demo" || !serverActions.length) {
+          const local = extractLocalActions(message);
+          if (local.length) serverActions = local;
+          else if (wantsFlags(lower)) serverActions = [{ type: "list_flags" }];
+          else if (wantsHeld(lower)) serverActions = [{ type: "list_held" }];
+          else if (wantsSpend(lower) || provider === "demo") serverActions = [{ type: "total_spend" }];
+        }
         const { notes, panel, links } = runActions(serverActions);
         const mergedLinks = [...(json.links ?? []), ...links];
         const uniq = mergedLinks.filter(
           (l, i, arr) => arr.findIndex((x) => x.href === l.href && x.label === l.label) === i,
         );
-        const finalPanel: CopilotPanel | undefined =
+        // Gemini 503 → DEMO must still show structured BO panel for spend/flags/held
+        let finalPanel: CopilotPanel | undefined =
           panel ??
-          (uniq.length
-            ? {
-                title: "In-app links",
-                rows: notes.map((n) => ({ label: "Result", value: n })),
-                links: uniq,
-              }
-            : undefined);
+          (wantsFlags(lower)
+            ? flagsPanel()
+            : wantsHeld(lower)
+              ? heldPanel()
+              : wantsSpend(lower) || provider === "demo"
+                ? spendPanel()
+                : uniq.length
+                  ? {
+                      title: "In-app links",
+                      rows: notes.map((n) => ({ label: "Result", value: n })),
+                      links: uniq,
+                    }
+                  : undefined);
+        if (finalPanel && uniq.length) {
+          finalPanel = {
+            ...finalPanel,
+            links: [...finalPanel.links, ...uniq].filter(
+              (l, i, arr) => arr.findIndex((x) => x.href === l.href) === i,
+            ),
+          };
+        }
         const body = [json.text || json.error || "No reply", notes.length ? `\n\n${notes.join(" ")}` : ""]
           .join("")
           .trim()
           .replace(/[—–]/g, ",");
         setMsgs((m) => [
           ...m,
-          { role: "assistant", text: body, provider: json.provider || "gemini", panel: finalPanel },
+          { role: "assistant", text: body, provider, panel: finalPanel },
         ]);
       } catch (e) {
         const aborted = e instanceof DOMException && e.name === "AbortError";
-        const local = extractLocalActions(message);
+        let local = extractLocalActions(message);
+        if (!local.length) {
+          if (wantsFlags(lower)) local = [{ type: "list_flags" }];
+          else if (wantsHeld(lower)) local = [{ type: "list_held" }];
+          else local = [{ type: "total_spend" }];
+        }
         const { notes, panel, links } = runActions(local);
+        const fallbackPanel =
+          panel ??
+          (wantsFlags(lower) ? flagsPanel() : wantsHeld(lower) ? heldPanel() : spendPanel());
         setMsgs((m) => [
           ...m,
           {
@@ -541,15 +585,15 @@ export function CopilotChatProvider({ children }: { children: ReactNode }) {
             text:
               (aborted
                 ? "Timed out. Answered from live BO data."
-                : e instanceof Error
-                  ? e.message
-                  : "Copilot failed") + (notes.length ? `\n\n${notes.join(" ")}` : ""),
-            provider: aborted ? "local" : "demo",
-            panel:
-              panel ??
-              (links.length
-                ? { title: "In-app links", rows: notes.map((n) => ({ label: "Result", value: n })), links }
-                : undefined),
+                : `Gemini unavailable → DEMO. ${(e instanceof Error ? e.message : "Copilot failed").slice(0, 80)}`) +
+              (notes.length ? `\n\n${notes.join(" ")}` : ""),
+            provider: "demo",
+            panel: {
+              ...fallbackPanel,
+              links: [...fallbackPanel.links, ...links].filter(
+                (l, i, arr) => arr.findIndex((x) => x.href === l.href) === i,
+              ),
+            },
           },
         ]);
       } finally {
@@ -557,7 +601,7 @@ export function CopilotChatProvider({ children }: { children: ReactNode }) {
         setBusy(false);
       }
     },
-    [busy, selection, runActions, setCopilotMode, boSnapshot, extractLocalActions],
+    [busy, selection, runActions, setCopilotMode, boSnapshot, extractLocalActions, spendPanel, flagsPanel, heldPanel],
   );
 
   const value = useMemo(() => ({ msgs, busy, send }), [msgs, busy, send]);

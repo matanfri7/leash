@@ -19,6 +19,25 @@ export type CopilotAction =
 
 type CopilotLink = { label: string; href: string };
 
+const GEMINI_MODELS = [
+  "gemini-3.8-flash",
+  "gemini-2.0-flash",
+  "gemini-1.5-flash",
+  "gemini-1.5-flash-latest",
+] as const;
+
+const RETRIES_PER_MODEL = 2;
+const PER_ATTEMPT_MS = 2800;
+const TOTAL_BUDGET_MS = 7500;
+
+function sleep(ms: number) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+function isRetryableStatus(status: number) {
+  return status === 503 || status === 429 || status === 500 || status === 502 || status === 504;
+}
+
 function demoReply(message: string, selection?: Body["selection"], snap?: Body["boSnapshot"]): string {
   const sel =
     selection?.type === "agent"
@@ -28,23 +47,43 @@ function demoReply(message: string, selection?: Body["selection"], snap?: Body["
         : "";
   const lower = message.toLowerCase();
   const spent = Number(snap?.spendToday ?? snap?.totalSpent ?? 0);
+  const totalSpent = Number(snap?.totalSpent ?? spent);
   const budget = Number(snap?.totalBudget ?? 0);
   const held = Number(snap?.heldExceptions ?? 0);
-  const flags = Array.isArray(snap?.flags) ? (snap!.flags as unknown[]) : [];
+  const flags = Array.isArray(snap?.flags) ? (snap!.flags as Array<{ agentName?: string; label?: string; severity?: string }>) : [];
+  const heldRows = Array.isArray(snap?.held)
+    ? (snap!.held as Array<{ agentName?: string; merchant?: string; amount?: number }>)
+    : [];
 
-  if (lower.includes("total") || lower.includes("overall") || lower.includes("how much") || lower.includes("money")) {
-    return `${sel}Spend today is $${spent.toLocaleString()}. Mandate budget across agents is $${budget.toLocaleString()}. ${held} held exception(s).`;
+  if (
+    lower.includes("total") ||
+    lower.includes("overall") ||
+    lower.includes("how much") ||
+    lower.includes("money") ||
+    lower.includes("spend")
+  ) {
+    return `${sel}Spend today is $${spent.toLocaleString()}. Mandate spent $${totalSpent.toLocaleString()} of $${budget.toLocaleString()}. ${held} held exception(s).`;
   }
-  if (lower.includes("flag") || lower.includes("ads")) {
-    return `${sel}${flags.length} flag(s) in the BO. Open Live activity for Critical vs Warnings, or ask me to Protect an agent.`;
+  if (lower.includes("flag") || lower.includes("ads") || lower.includes("warn") || lower.includes("critical")) {
+    if (!flags.length) return `${sel}No active flags in the BO right now.`;
+    const top = flags
+      .slice(0, 4)
+      .map((f) => `${f.agentName ?? "agent"}: ${f.label ?? "flag"} (${f.severity ?? "warn"})`)
+      .join("; ");
+    return `${sel}${flags.length} flag(s). ${top}. Open Live activity for the full queue.`;
   }
   if (lower.includes("held") || lower.includes("needs you") || lower.includes("exception")) {
-    return `${sel}${held} held exception(s) need Approve or Deny. Say "approve Meta Ads Buyer" or "deny the held".`;
+    if (!heldRows.length) return `${sel}No held exceptions right now.`;
+    const top = heldRows
+      .slice(0, 3)
+      .map((h) => `${h.agentName ?? "agent"} $${Number(h.amount ?? 0).toLocaleString()} @ ${h.merchant ?? "?"}`)
+      .join("; ");
+    return `${sel}${held} held exception(s): ${top}. Say "approve …" or "deny …" to act.`;
   }
   if (lower.includes("approve") || lower.includes("deny") || lower.includes("protect")) {
     return `${sel}I can Approve/Deny held exceptions and open Protect from chat. Name the agent when you can.`;
   }
-  return `${sel}I only use live BO data: spend, flags, held exceptions, agents, connectors. Try "overall money", "flagged ads", or "approve the held".`;
+  return `${sel}DEMO mode (Gemini unavailable). Using live BO only: spend today $${spent.toLocaleString()}, ${flags.length} flag(s), ${held} held. Try "overall money", "flagged ads", or "needs you".`;
 }
 
 function extractActions(message: string): CopilotAction[] {
@@ -70,14 +109,16 @@ function extractActions(message: string): CopilotAction[] {
     lower.includes("overall spend") ||
     lower.includes("overall money") ||
     lower.includes("how much") ||
-    lower.includes("spend today")
+    lower.includes("spend today") ||
+    (lower.includes("spend") && (lower.includes("total") || lower.includes("overall") || lower.includes("all"))) ||
+    (lower.includes("money") && (lower.includes("overall") || lower.includes("total") || lower.includes("all")))
   ) {
     actions.push({ type: "total_spend" });
   }
-  if (lower.includes("flag") || (lower.includes("ads") && (lower.includes("warn") || lower.includes("problem")))) {
+  if (lower.includes("flag") || (lower.includes("ads") && (lower.includes("warn") || lower.includes("problem") || lower.includes("critical")))) {
     actions.push({ type: "list_flags" });
   }
-  if (lower.includes("held") || lower.includes("exception")) {
+  if (lower.includes("held") || lower.includes("exception") || lower.includes("needs you")) {
     if (!lower.includes("approve") && !lower.includes("deny")) actions.push({ type: "list_held" });
   }
   if (/\bapprove\b/.test(lower)) actions.push({ type: "approve_held" });
@@ -128,12 +169,38 @@ function linksForActions(actions: CopilotAction[]): CopilotLink[] {
   return links.filter((l, i, arr) => arr.findIndex((x) => x.href === l.href) === i);
 }
 
-async function geminiReply(
+/** Ensure spend/flags/held queries always emit a BO tool action even if parsing is thin. */
+function ensureBoActions(message: string, actions: CopilotAction[]): CopilotAction[] {
+  const lower = message.toLowerCase();
+  const hasBo = actions.some(
+    (a) =>
+      a.type === "total_spend" ||
+      a.type === "list_flags" ||
+      a.type === "list_held" ||
+      a.type === "approve_held" ||
+      a.type === "deny_held",
+  );
+  if (hasBo) return actions;
+  if (lower.includes("flag") || lower.includes("warn") || lower.includes("critical") || lower.includes("ads")) {
+    return [...actions, { type: "list_flags" }];
+  }
+  if (lower.includes("held") || lower.includes("needs you") || lower.includes("exception")) {
+    return [...actions, { type: "list_held" }];
+  }
+  if (lower.includes("spend") || lower.includes("money") || lower.includes("budget") || lower.includes("how much")) {
+    return [...actions, { type: "total_spend" }];
+  }
+  return actions;
+}
+
+async function geminiOnce(
   apiKey: string,
+  model: string,
   message: string,
   selection?: Body["selection"],
   fleetSummary?: string,
   snap?: Body["boSnapshot"],
+  timeoutMs = PER_ATTEMPT_MS,
 ) {
   const system = `You are Leash AI for the Leash payment-control backoffice.
 GROUNDING (strict):
@@ -147,7 +214,7 @@ Fleet: ${fleetSummary ?? "n/a"}
 BO snapshot: ${JSON.stringify(snap ?? {})}`;
 
   const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
     {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -156,15 +223,25 @@ BO snapshot: ${JSON.stringify(snap ?? {})}`;
         generationConfig: {
           temperature: 0.15,
           maxOutputTokens: 450,
-          thinkingConfig: { thinkingBudget: 0 },
+          ...(model.includes("3.8") || model.includes("2.5")
+            ? { thinkingConfig: { thinkingBudget: 0 } }
+            : {}),
         },
       }),
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(Math.max(800, timeoutMs)),
     },
   );
   if (!res.ok) {
     const err = await res.text().catch(() => "");
-    throw new Error(`Gemini HTTP ${res.status}${err ? ` · ${err.slice(0, 120)}` : ""}`);
+    const e = new Error(`Gemini HTTP ${res.status}${err ? ` · ${err.slice(0, 120)}` : ""}`) as Error & {
+      status?: number;
+      retryable?: boolean;
+      modelMissing?: boolean;
+    };
+    e.status = res.status;
+    e.retryable = isRetryableStatus(res.status);
+    e.modelMissing = res.status === 404;
+    throw e;
   }
   const json = (await res.json()) as {
     candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
@@ -180,12 +257,65 @@ BO snapshot: ${JSON.stringify(snap ?? {})}`;
   return text;
 }
 
+async function geminiReplyWithFallback(
+  apiKey: string,
+  message: string,
+  selection?: Body["selection"],
+  fleetSummary?: string,
+  snap?: Body["boSnapshot"],
+) {
+  let lastError: Error | null = null;
+  const started = Date.now();
+  for (const model of GEMINI_MODELS) {
+    const remainingBudget = TOTAL_BUDGET_MS - (Date.now() - started);
+    if (remainingBudget < 700) break;
+    for (let attempt = 0; attempt < RETRIES_PER_MODEL; attempt++) {
+      const left = TOTAL_BUDGET_MS - (Date.now() - started);
+      if (left < 700) break;
+      try {
+        const text = await geminiOnce(
+          apiKey,
+          model,
+          message,
+          selection,
+          fleetSummary,
+          snap,
+          Math.min(PER_ATTEMPT_MS, left),
+        );
+        return { text, model };
+      } catch (e) {
+        lastError = e instanceof Error ? e : new Error(String(e));
+        const modelMissing =
+          (e as { modelMissing?: boolean })?.modelMissing === true || /HTTP 404/.test(lastError.message);
+        // Wrong model id: skip to next model immediately (no backoff retries)
+        if (modelMissing) break;
+        const is503 = /HTTP 503/.test(lastError.message) || /overloaded/i.test(lastError.message);
+        const retryable =
+          is503 ||
+          (e as { retryable?: boolean })?.retryable === true ||
+          /HTTP (429|500|502|504)/.test(lastError.message) ||
+          /unavailable|timeout|TimeoutError|AbortError/i.test(lastError.message);
+        if (retryable && attempt < RETRIES_PER_MODEL - 1) {
+          // 503: short exponential backoff, then same model once more, then alternate
+          const backoff = (is503 ? 350 : 200) * 2 ** attempt + Math.floor(Math.random() * 120);
+          if (Date.now() - started + backoff >= TOTAL_BUDGET_MS) break;
+          await sleep(backoff);
+          continue;
+        }
+        // Retries exhausted or hard error: try next model (2.0-flash / 1.5-flash)
+        break;
+      }
+    }
+  }
+  throw lastError ?? new Error("Gemini unavailable");
+}
+
 export async function POST(req: Request) {
   const body = (await req.json()) as Body;
   const message = (body.message || "").trim();
   if (!message) return NextResponse.json({ error: "empty" }, { status: 400 });
 
-  const actions = extractActions(message);
+  let actions = ensureBoActions(message, extractActions(message));
   const links = linksForActions(actions);
   const key =
     process.env.GEMINI_API_KEY?.trim() ||
@@ -195,8 +325,14 @@ export async function POST(req: Request) {
 
   try {
     if (key) {
-      const text = await geminiReply(key, message, body.selection, body.fleetSummary, body.boSnapshot);
-      return NextResponse.json({ text, provider: "gemini", actions, links });
+      const { text, model } = await geminiReplyWithFallback(
+        key,
+        message,
+        body.selection,
+        body.fleetSummary,
+        body.boSnapshot,
+      );
+      return NextResponse.json({ text, provider: "gemini", model, actions, links });
     }
     return NextResponse.json({
       text: demoReply(message, body.selection, body.boSnapshot),
@@ -206,11 +342,13 @@ export async function POST(req: Request) {
     });
   } catch (e) {
     const detail = e instanceof Error ? e.message : "unavailable";
+    // 503 / overloaded / any Gemini failure → DEMO grounded on BO snapshot
+    const safeActions = ensureBoActions(message, actions);
     return NextResponse.json({
-      text: `${demoReply(message, body.selection, body.boSnapshot)}\n\n_(Gemini: ${detail.slice(0, 80)})_`,
+      text: `${demoReply(message, body.selection, body.boSnapshot)}\n\n_(Gemini unavailable → DEMO: ${detail.slice(0, 72)})_`,
       provider: "demo",
-      actions,
-      links,
+      actions: safeActions,
+      links: linksForActions(safeActions),
     });
   }
 }
