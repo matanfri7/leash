@@ -217,11 +217,14 @@ export default function Dashboard() {
         <section className="flex min-h-0 flex-col gap-3">
           <div>
             <h2 className="text-sm font-semibold text-[var(--leash-navy)]">
-              Needs you {attention.length > 0 && <span className="text-[var(--leash-warn)]">({attention.length})</span>}
+              Needs you{" "}
+              {attention.length > 0 && (
+                <span className="text-[var(--leash-warn)]">
+                  ({heldN} held{attention.length > heldN ? ` · ${attention.length - heldN} alerts` : ""})
+                </span>
+              )}
             </h2>
-            <p className="text-xs text-[var(--leash-muted)]">
-              What happened, why it matters, one clear next step
-            </p>
+            <p className="text-xs text-[var(--leash-muted)]">Held payments and Protect alerts</p>
           </div>
 
           {!attention.length ? (
