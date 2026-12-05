@@ -2,7 +2,7 @@ import type { Collections } from "./db";
 import { createRegularIndexes, ensureVectorIndex } from "./indexes";
 import { CATALOG, REGISTRY_BRANDS, REGISTRY_FILLERS } from "./merchants";
 import type { Agent, HistoryItem, IntentMandate, Policy, RegistryMerchant } from "./types";
-import type { Subscription } from "./risk/fleet-context";
+import type { Department, Subscription } from "./risk/fleet-context";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -153,6 +153,15 @@ export function demoMandates(): IntentMandate[] {
   ];
 }
 
+/** Departments with a monthly budget (DEPARTMENT_BUDGET). priorSpendThisMonth = spend booked before the demo. */
+export function demoDepartments(): Department[] {
+  return [
+    { _id: "it", name: "IT & Software", monthlyBudget: 8000, priorSpendThisMonth: 3200 },
+    { _id: "travel", name: "Travel & Events", monthlyBudget: 12000, priorSpendThisMonth: 6500 },
+    { _id: "ops", name: "Operations", monthlyBudget: 2500, priorSpendThisMonth: 1200 },
+  ];
+}
+
 /** Subscriptions / licenses the company already owns (ALREADY_OWNED). All fictional. */
 export function demoSubscriptions(): Subscription[] {
   const renews = (days: number) => new Date(Date.now() + days * DAY);
@@ -193,11 +202,13 @@ export async function seedDemo(c: Collections) {
     c.db.collection("scam_pages").deleteMany({}),
     c.db.collection("subscriptions").deleteMany({}),
     c.db.collection("merchant_status").deleteMany({}),
+    c.db.collection("departments").deleteMany({}),
   ]);
   await c.agents.insertMany(demoAgents());
   await c.mandates.insertMany(demoMandates());
   await c.merchants.insertMany(demoRegistry());
   await c.db.collection<Subscription>("subscriptions").insertMany(demoSubscriptions());
+  await c.db.collection<Department>("departments").insertMany(demoDepartments());
   await createRegularIndexes(c);
   const vectorIndex = await ensureVectorIndex(c).catch((e) => `unavailable: ${e instanceof Error ? e.message : e}`);
 
@@ -206,6 +217,7 @@ export async function seedDemo(c: Collections) {
     mandates: demoMandates().length,
     registry: demoRegistry().length,
     subscriptions: demoSubscriptions().length,
+    departments: demoDepartments().length,
     vectorIndex,
   };
 }

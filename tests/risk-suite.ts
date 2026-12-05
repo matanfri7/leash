@@ -527,6 +527,17 @@ export const CASES: Case[] = [
       }),
   },
   {
+    name: "department budget: $900 of $1,000 spent, this $150 → +30 (yellow)",
+    expected: "yellow",
+    score: 30,
+    includes: ["DEPARTMENT_BUDGET"],
+    input: () =>
+      base({
+        agent: agent({ departmentId: "design" }),
+        fleet: fleetWith({ departments: [{ _id: "design", name: "Design", monthlyBudget: 1000, priorSpendThisMonth: 900 }] }),
+      }),
+  },
+  {
     name: "price: another agent paid $50/seat here last week, now $75 → +25 (green)",
     expected: "green",
     score: 25,

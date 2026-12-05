@@ -6,6 +6,7 @@
  *                   in the last 30 days → +25
  *   COORDINATED_TARGETING  3+ different agents hit the same merchant within 60 min while it is
  *                   unknown or flagged → +40 (and the merchant is quarantined; see lib/payments.ts)
+ *   DEPARTMENT_BUDGET  this request pushes the agent's department over its monthly budget → +30
  */
 import type { Agent, PayRequestBody, Signal } from "../types";
 import type { FleetContext, FleetRequest } from "./fleet-context";
@@ -75,6 +76,29 @@ export function runL7(
       evidence: [...hitters].map((id) => (id === agent._id ? agent.name : agentName(fleet, id))).join(", "),
       links: recentHere.slice(0, 4).map((r) => link(fleet, r)),
     });
+  }
+
+  // DEPARTMENT_BUDGET
+  const dept = fleet.departments.find((d) => d._id === agent.departmentId);
+  if (dept) {
+    const monthStart = new Date(fleet.now.getFullYear(), fleet.now.getMonth(), 1);
+    const members = new Set(fleet.agents.filter((a) => a.departmentId === dept._id).map((a) => a._id));
+    members.add(agent._id);
+    const spent =
+      dept.priorSpendThisMonth +
+      fleet.requests
+        .filter((r) => r.charged && members.has(r.agentId) && new Date(r.createdAt) >= monthStart)
+        .reduce((s, r) => s + r.amount, 0);
+    if (spent + req.amount > dept.monthlyBudget) {
+      out.push({
+        layer: "L7",
+        code: "DEPARTMENT_BUDGET",
+        severity: "medium",
+        points: P.DEPARTMENT_BUDGET,
+        message: `${dept.name} has spent ${money(spent)} of its ${money(dept.monthlyBudget)} monthly budget; this ${money(req.amount)} takes it to ${money(spent + req.amount)}.`,
+        evidence: `department ${dept._id}: ${money(spent)} + ${money(req.amount)} > ${money(dept.monthlyBudget)}`,
+      });
+    }
   }
 
   // PRICE_ABOVE_FLEET_HISTORY
