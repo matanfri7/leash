@@ -1,5 +1,6 @@
 import { generateJSON, untrusted, UNTRUSTED_RULE } from "../llm";
-import type { PayRequestBody, Signal } from "../types";
+import type { IntentMandate, PayRequestBody, ProvenanceEntry, Signal } from "../types";
+import { taintSignals, traceProvenance } from "./l3-provenance";
 import type { RiskConfig } from "./risk-config";
 
 export const INJECTION_PATTERNS: RegExp[] = [
@@ -103,11 +104,12 @@ export interface L3Result {
   unavailable: string | null;
   /** URL → page carries an injection signal (regex hit or classifier ≥ suspect). */
   injectedPages: Set<string>;
+  provenance: ProvenanceEntry[];
 }
 
 export async function runL3(
   req: PayRequestBody,
-  opts: { suspiciousMerchant: boolean; cfg: RiskConfig; classify?: Classifier },
+  opts: { suspiciousMerchant: boolean; cfg: RiskConfig; classify?: Classifier; mandate?: IntentMandate | null },
 ): Promise<L3Result> {
   const { cfg } = opts;
   const P = cfg.points;
@@ -225,5 +227,11 @@ export async function runL3(
     }
   }
 
-  return { signals, unavailable, injectedPages };
+  // Provenance / taint: where did each cart item, the merchant and the amount come from?
+  const provenance = traceProvenance(req, opts.mandate ?? null, injectedPages, (line) =>
+    INJECTION_PATTERNS.reduce((n, p) => n + (p.test(line) ? 1 : 0), 0),
+  );
+  signals.push(...taintSignals(provenance, cfg));
+
+  return { signals, unavailable, injectedPages, provenance };
 }

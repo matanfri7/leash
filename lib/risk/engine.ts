@@ -4,6 +4,7 @@ import type {
   IntentMandate,
   Layer,
   PayRequestBody,
+  ProvenanceEntry,
   RegistryMerchant,
   RiskResult,
   Signal,
@@ -104,12 +105,13 @@ export async function evaluate(input: EngineInput): Promise<RiskResult> {
   const judge = input.deps?.judge ?? llmJudge;
   const classify = input.deps?.classify ?? classifyInjection;
   const suspiciousMerchant = isSuspiciousMerchant(req.merchant.domain, registry);
+  let provenance: ProvenanceEntry[] | undefined;
 
   // Every layer runs, so the dashboard always shows the full "why".
   const layers: Promise<LayerOut>[] = [
     coreLayer("L0", "Policy check", cfg, () => runL0(req, agent, mandate)),
     coreLayer("L2", "Merchant check", cfg, () => runL2(req, agent, registry, cfg)),
-    l3Layer(req, suspiciousMerchant, cfg, classify),
+    l3Layer(req, mandate, suspiciousMerchant, cfg, classify, (p) => (provenance = p)),
     coreLayer("L4", "Behavior check", cfg, () => runL4(req, agent, recent, cfg)),
   ];
   if (mandate) {
@@ -123,7 +125,7 @@ export async function evaluate(input: EngineInput): Promise<RiskResult> {
   const signals = outs.flatMap((o) => o.signals);
   const coreFailed = outs.some((o) => o.failed);
   const c = colorFor(signals, agent.reputation, cfg, coreFailed);
-  return { ...c, signals, coreFailed };
+  return { ...c, signals, coreFailed, provenance };
 }
 
 /** L1 judge; if it is down, unrelated cart lines fall back to the category rule (and the request fails closed). */
@@ -141,14 +143,17 @@ async function judgeLayer(
 /** L3 keeps its partial signals (e.g. regex hits) when the classifier is down, and fails closed. */
 async function l3Layer(
   req: PayRequestBody,
+  mandate: IntentMandate | null,
   suspiciousMerchant: boolean,
   cfg: RiskConfig,
   classify: Classifier,
+  onProvenance: (p: ProvenanceEntry[]) => void,
 ): Promise<LayerOut> {
   let failedWhy: string | null = null;
   const out = await coreLayer("L3", "Manipulation check", cfg, async () => {
-    const r = await runL3(req, { suspiciousMerchant, cfg, classify });
+    const r = await runL3(req, { suspiciousMerchant, cfg, classify, mandate });
     failedWhy = r.unavailable;
+    onProvenance(r.provenance);
     return r.unavailable ? [...r.signals, unavailable("L3", "Injection classifier", r.unavailable)] : r.signals;
   });
   return { signals: out.signals, failed: out.failed || failedWhy !== null };

@@ -28,7 +28,7 @@ Updated as each item lands (one commit per item).
 
 | # | Item | Status | Notes |
 |---|---|---|---|
-| 6 | Provenance / taint tracking, raw HTML stored | TODO | Harness stores page text only |
+| 6 | Provenance / taint tracking, raw HTML stored | DONE | `lib/risk/l3-provenance.ts`: each cart item, the merchant and the amount get a source (mandate / first visited page / none). TAINTED_ITEM is critical (red) when the source page carries an injection signal, else +40. Evidence "Introduced by <url>: '<snippet>'" is shown per cart line (`CartTable`). The harness stores raw HTML (`agents/tools.ts` browse) |
 | 7 | Hidden-text detector (cheerio) | TODO | |
 | 8 | Counterfactual replay (async) | TODO | |
 
