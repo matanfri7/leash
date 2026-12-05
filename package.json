@@ -1,14 +1,24 @@
 {
-  "name": "app-tmp",
+  "name": "leash",
   "version": "0.1.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "seed": "tsx scripts/seed.ts",
+    "db:local": "tsx scripts/local-mongo.ts",
+    "typecheck": "tsc --noEmit",
+    "agent": "tsx agents/run.ts",
+    "demo:1": "tsx agents/run.ts procure",
+    "demo:2": "tsx agents/run.ts scam",
+    "demo:3": "tsx agents/run.ts hotel",
+    "test": "tsx --test tests/*.test.mts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "mongodb": "^7.10.0",
     "next": "16.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
@@ -18,9 +28,12 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "dotenv": "^18.0.10",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
+    "mongodb-memory-server": "^11.4.0",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.15",
     "typescript": "^5"
   }
 }
