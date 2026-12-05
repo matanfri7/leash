@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { money, timeOf } from "@/components/ui";
+import { money } from "@/components/ui";
+import { MONK } from "@/lib/demo/monk";
 
 type MandateRow = {
   agentId: string;
@@ -85,25 +86,26 @@ export default function MandatesPage() {
   return (
     <div className="mx-auto w-full max-w-4xl space-y-6 p-6">
       <header>
-        <h1 className="text-2xl font-bold tracking-tight">Intent Mandates</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Playbooks</h1>
         <p className="mt-1 text-sm text-slate-400">
-          Human-written authority. Agents spend only against an active mandate — budget, categories, task text.
+          Intent mandates as {MONK.company} playbooks — human-written authority, budget caps, category allowlists.
+          Same spirit as collections playbooks for Julia & Ryan: deterministic limits agents cannot talk out of.
         </p>
       </header>
 
-      <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-950/70">
+      <div className="overflow-hidden rounded-xl border border-[var(--monk-border)] bg-[var(--monk-panel)]">
         <table className="w-full text-left text-sm">
-          <thead className="border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-500">
+          <thead className="border-b border-[var(--monk-border)] text-[11px] uppercase tracking-wider text-slate-500">
             <tr>
               <th className="px-4 py-3 font-semibold">Agent</th>
-              <th className="px-4 py-3 font-semibold">Mandate</th>
+              <th className="px-4 py-3 font-semibold">Playbook / mandate</th>
               <th className="px-4 py-3 font-semibold text-right">Spent</th>
               <th className="px-4 py-3 font-semibold text-right">Budget</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800/80">
+          <tbody className="divide-y divide-[var(--monk-border)]/80">
             {rows.map((r) => (
-              <tr key={r._id} className="hover:bg-slate-900/50">
+              <tr key={r._id} className="hover:bg-slate-900/40">
                 <td className="px-4 py-3 font-medium text-slate-200">{r.agentName}</td>
                 <td className="px-4 py-3">
                   <div className="text-slate-100">{r.task}</div>
@@ -127,8 +129,7 @@ export default function MandatesPage() {
       </div>
 
       <p className="text-xs text-slate-500">
-        Create via <code className="text-slate-400">POST /api/mandates</code> · Owner: dana@northstar.finance · Seeded{" "}
-        {timeOf(new Date())}
+        Create via <code className="text-slate-400">POST /api/mandates</code> · seeded from Mongo demo
       </p>
     </div>
   );

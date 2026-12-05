@@ -14,9 +14,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Leash — Agent Control Backoffice",
+  title: "Monk · Agent Guardrails (Leash)",
   description:
-    "Realtime cyber backoffice to supervise payment agents and MCP-connected company agents under human mandates.",
+    "Realtime supervision console for Monk AR agents — playbook limits, exception queue, Cognee fleet memory, kill switch.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

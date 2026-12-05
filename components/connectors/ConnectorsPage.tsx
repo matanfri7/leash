@@ -4,13 +4,16 @@ import { useEffect, useState } from "react";
 import {
   DEMO_CONNECTORS,
   DEMO_MEMORY_INCIDENTS,
+  loadConnectors,
+  loadMemoryIncidents,
   type MemoryIncident,
   type McpConnector,
   type McpConnectorStatus,
 } from "@/lib/demo/connectors";
+import { MONK } from "@/lib/demo/monk";
 
 const STATUS: Record<McpConnectorStatus, string> = {
-  healthy: "bg-emerald-500/15 text-emerald-300 ring-emerald-500/40",
+  healthy: "bg-emerald-500/15 text-[var(--monk-accent)] ring-emerald-500/35",
   degraded: "bg-amber-500/15 text-amber-300 ring-amber-500/40",
   down: "bg-red-500/15 text-red-300 ring-red-500/40",
   disabled: "bg-slate-500/15 text-slate-400 ring-slate-500/40",
@@ -24,27 +27,11 @@ export default function ConnectorsPage() {
   useEffect(() => {
     let stop = false;
     async function load() {
-      const [cRes, mRes] = await Promise.all([
-        fetch("/api/connectors", { cache: "no-store" }).catch(() => null),
-        fetch("/api/memory/incidents", { cache: "no-store" }).catch(() => null),
-      ]);
+      const [c, m] = await Promise.all([loadConnectors(), loadMemoryIncidents()]);
       if (stop) return;
-      let live = false;
-      if (cRes?.ok) {
-        const json = (await cRes.json()) as { connectors?: McpConnector[] };
-        if (json.connectors?.length) {
-          setConnectors(json.connectors);
-          live = true;
-        } else setConnectors(DEMO_CONNECTORS);
-      } else setConnectors(DEMO_CONNECTORS);
-      if (mRes?.ok) {
-        const json = (await mRes.json()) as { incidents?: MemoryIncident[] };
-        if (json.incidents?.length) {
-          setIncidents(json.incidents);
-          live = true;
-        } else setIncidents(DEMO_MEMORY_INCIDENTS);
-      } else setIncidents(DEMO_MEMORY_INCIDENTS);
-      setSource(live ? "live" : "demo");
+      setConnectors(c.connectors);
+      setIncidents(m.incidents);
+      setSource(c.source === "live" || m.source === "live" ? "live" : "demo");
     }
     load();
     const t = setInterval(load, 5000);
@@ -55,6 +42,8 @@ export default function ConnectorsPage() {
   }, []);
 
   const cognee = connectors.find((c) => c.id === "cognee-fleet-memory");
+  const you = connectors.find((c) => c.id === "you-reputation");
+  const voyage = connectors.find((c) => c.id === "voyage-embeddings");
 
   return (
     <div className="mx-auto flex w-full max-w-[1400px] flex-1 flex-col gap-6 p-6">
@@ -62,21 +51,21 @@ export default function ConnectorsPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-50">MCP Connectors</h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-400">
-            Company agents only talk to approved MCP servers. Cognee holds fleet fraud memory so a scam stopped
-            once protects every agent afterward.
+            Monk agents only call approved MCP servers — ERP, payments, browse, and sponsor tools Cognee / You.com /
+            Voyage. Same trust model as deterministic guardrails on Julia & Ryan playbooks.
           </p>
         </div>
-        <span className="rounded-md bg-slate-900 px-2.5 py-1 font-mono text-[11px] text-slate-400 ring-1 ring-slate-800">
+        <span className="rounded-md bg-[#0a0c0f] px-2.5 py-1 font-mono text-[11px] text-slate-400 ring-1 ring-[var(--monk-border)]">
           data: {source}
         </span>
       </header>
 
       {cognee && (
-        <section className="rounded-xl border border-emerald-800/50 bg-gradient-to-br from-emerald-950/40 to-slate-950/80 p-5">
+        <section className="rounded-xl border border-emerald-800/45 bg-gradient-to-br from-emerald-950/35 to-[var(--monk-panel)] p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-400/90">
-                Sponsor surface · Cognee
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--monk-accent)]">
+                Cognee prize surface · Veljko
               </p>
               <h2 className="mt-1 text-xl font-bold text-slate-50">{cognee.name}</h2>
               <p className="mt-2 max-w-3xl text-sm text-slate-300">{cognee.blurb}</p>
@@ -88,13 +77,13 @@ export default function ConnectorsPage() {
           <div className="mt-4 grid gap-3 md:grid-cols-3">
             <Meta label="Endpoint" value={cognee.endpoint ?? "—"} mono />
             <Meta label="Dataset" value="fleet-fraud" mono />
-            <Meta label="Bound agents" value={cognee.boundAgentIds.join(", ")} mono />
+            <Meta label="Bound" value="payables + Julia/Ryan" mono />
           </div>
           <div className="mt-4 flex flex-wrap gap-2">
             {cognee.tools.map((t) => (
               <span
                 key={t.name}
-                className="rounded-md bg-slate-950/70 px-3 py-1.5 font-mono text-xs text-emerald-200 ring-1 ring-emerald-900/60"
+                className="rounded-md bg-[#0a0c0f]/80 px-3 py-1.5 font-mono text-xs text-emerald-200 ring-1 ring-emerald-900/50"
                 title={t.description}
               >
                 {t.name}
@@ -104,18 +93,40 @@ export default function ConnectorsPage() {
         </section>
       )}
 
+      <div className="grid gap-4 md:grid-cols-2">
+        {you && (
+          <article className="rounded-xl border border-amber-900/40 bg-[var(--monk-panel)] p-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-semibold text-slate-100">{you.name}</h3>
+              <span className={`rounded px-2 py-0.5 text-[11px] font-bold uppercase ring-1 ${STATUS[you.status]}`}>
+                {you.status}
+              </span>
+            </div>
+            <p className="mt-1 text-[11px] uppercase tracking-wider text-amber-400/90">You.com · Patrick</p>
+            <p className="mt-2 text-sm text-slate-300">{you.blurb}</p>
+            <p className="mt-3 font-mono text-[11px] text-slate-500">surfaced in Live Ops evidence drawer</p>
+          </article>
+        )}
+        {voyage && (
+          <article className="rounded-xl border border-sky-900/40 bg-[var(--monk-panel)] p-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-semibold text-slate-100">{voyage.name}</h3>
+              <span className={`rounded px-2 py-0.5 text-[11px] font-bold uppercase ring-1 ${STATUS[voyage.status]}`}>
+                {voyage.status}
+              </span>
+            </div>
+            <p className="mt-1 text-[11px] uppercase tracking-wider text-sky-400/90">Voyage AI · semantic twin</p>
+            <p className="mt-2 text-sm text-slate-300">{voyage.blurb}</p>
+            <p className="mt-3 font-mono text-[11px] text-slate-500">confidence chip on lookalike carts</p>
+          </article>
+        )}
+      </div>
+
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <section className="space-y-3">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Registry</h2>
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Full registry</h2>
           {connectors.map((c) => (
-            <article
-              key={c.id}
-              className={`rounded-xl border p-4 ${
-                c.id === "cognee-fleet-memory"
-                  ? "border-emerald-800/40 bg-slate-950/70"
-                  : "border-slate-800 bg-slate-950/70"
-              }`}
-            >
+            <article key={c.id} className="rounded-xl border border-[var(--monk-border)] bg-[var(--monk-panel)]/90 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="font-semibold text-slate-100">{c.name}</h3>
@@ -129,17 +140,13 @@ export default function ConnectorsPage() {
                 </span>
               </div>
               <p className="mt-2 text-sm text-slate-300">{c.blurb}</p>
-              {c.lastError && <p className="mt-2 text-xs text-amber-300/90">{c.lastError}</p>}
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {c.tools.map((t) => (
-                  <span key={t.name} className="rounded bg-slate-900 px-2 py-0.5 font-mono text-[11px] text-slate-300">
+                  <span key={t.name} className="rounded bg-[#0a0c0f] px-2 py-0.5 font-mono text-[11px] text-slate-300">
                     {t.name}
                   </span>
                 ))}
               </div>
-              <p className="mt-3 font-mono text-[11px] text-slate-500">
-                scopes: {c.scopes.join(", ") || "—"} · agents: {c.boundAgentIds.join(", ") || "none"}
-              </p>
             </article>
           ))}
         </section>
@@ -150,8 +157,8 @@ export default function ConnectorsPage() {
           </h2>
           <div className="space-y-3">
             {!incidents.length && (
-              <p className="rounded-xl border border-dashed border-slate-800 p-4 text-center text-sm text-slate-500">
-                No fleet incidents yet. Run demo:2 to remember a scam.
+              <p className="rounded-xl border border-dashed border-[var(--monk-border)] p-4 text-center text-sm text-slate-500">
+                No fleet incidents. Run demo:2 to remember a scam.
               </p>
             )}
             {incidents.map((inc) => (
@@ -173,7 +180,7 @@ export default function ConnectorsPage() {
                 )}
                 <div className="mt-2 flex flex-wrap gap-1">
                   {inc.signalCodes.map((code) => (
-                    <span key={code} className="rounded bg-slate-950 px-1.5 py-0.5 font-mono text-[10px] text-red-200">
+                    <span key={code} className="rounded bg-[#0a0c0f] px-1.5 py-0.5 font-mono text-[10px] text-red-200">
                       {code}
                     </span>
                   ))}
@@ -184,10 +191,8 @@ export default function ConnectorsPage() {
                   </pre>
                 )}
                 <p className="mt-3 text-xs text-slate-400">
-                  Protected later requests:{" "}
-                  <span className="font-mono text-slate-200">
-                    {inc.protectedRequestIds.length ? inc.protectedRequestIds.join(", ") : "awaiting sister attempt"}
-                  </span>
+                  Why {MONK.company} cares: same injection pattern must never bypass Julia/Ryan playbook handoffs or
+                  payables carts.
                 </p>
               </article>
             ))}
@@ -200,7 +205,7 @@ export default function ConnectorsPage() {
 
 function Meta({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
-    <div className="rounded-lg bg-slate-950/60 px-3 py-2 ring-1 ring-slate-800/80">
+    <div className="rounded-lg bg-[#0a0c0f]/70 px-3 py-2 ring-1 ring-[var(--monk-border)]">
       <div className="text-[10px] uppercase tracking-wider text-slate-500">{label}</div>
       <div className={`mt-0.5 truncate text-sm text-slate-200 ${mono ? "font-mono text-xs" : ""}`}>{value}</div>
     </div>

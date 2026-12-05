@@ -43,8 +43,8 @@ export default function AuditPage() {
       <header>
         <h1 className="text-2xl font-bold tracking-tight">Audit</h1>
         <p className="mt-1 text-sm text-slate-400">
-          Decision log for compliance — who/what decided, score, merchant, amount. Append-only view for Dana&apos;s
-          SOC2 evidence pack.
+          Append-only decision log for Monk SOC2 — who/what decided, score, merchant, amount. Traceable like every
+          Julia/Ryan playbook action.
         </p>
       </header>
 
