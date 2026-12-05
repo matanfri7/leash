@@ -7,6 +7,7 @@ import { similarScamEnricher } from "./scam-pages";
 import { evaluate } from "./risk/engine";
 import { authorizeCharge } from "./risk/l5-authorization";
 import { cartFingerprint } from "./risk/l6-duplicates";
+import type { Department, FleetContext, Subscription } from "./risk/fleet-context";
 import { clampReputation, RISK_CONFIG } from "./risk/risk-config";
 import type {
   Agent,
@@ -139,6 +140,46 @@ async function issueTicket(c: Collections, request: PaymentRequest) {
   return card.ticketId;
 }
 
+/** Everything L6 / L7 need about the rest of the fleet, in a few queries. */
+export async function loadFleetContext(c: Collections): Promise<FleetContext> {
+  const now = new Date();
+  const since = new Date(now.getTime() - 30 * 86_400_000);
+  const [requests, subscriptions, departments, agents, quarantined] = await Promise.all([
+    c.requests
+      .find(
+        { createdAt: { $gte: since } },
+        { projection: { agentId: 1, mandateId: 1, merchant: 1, amount: 1, cart: 1, fingerprint: 1, charged: 1, status: 1, "risk.color": 1, createdAt: 1 } },
+      )
+      .sort({ createdAt: -1 })
+      .limit(500)
+      .toArray(),
+    c.db.collection<Subscription>("subscriptions").find({}).toArray(),
+    c.db.collection<Department>("departments").find({}).toArray(),
+    c.agents.find({}, { projection: { name: 1, departmentId: 1, policy: 1, history: 1 } }).toArray(),
+    c.db.collection<{ _id: string; status: string }>("merchant_status").find({ status: "quarantined" }).toArray(),
+  ]);
+  return {
+    now,
+    requests: requests.map((r) => ({
+      _id: r._id,
+      agentId: r.agentId,
+      mandateId: r.mandateId,
+      merchant: r.merchant,
+      amount: r.amount,
+      cart: r.cart ?? [],
+      fingerprint: r.fingerprint,
+      charged: r.charged,
+      status: r.status,
+      color: r.risk?.color ?? "green",
+      createdAt: r.createdAt,
+    })),
+    subscriptions,
+    departments,
+    agents,
+    quarantined: quarantined.map((q) => q._id),
+  };
+}
+
 const SEVERITY_FOR: Record<Color, Severity> = { green: "info", yellow: "medium", red: "high" };
 
 // ---------- agent pays ----------
@@ -163,12 +204,14 @@ export async function processPayment(body: PayRequestBody): Promise<PayResponse>
     }),
   ]);
 
+  const fleet = await loadFleetContext(c);
   const risk = await evaluate({
     req: body,
     agent,
     mandate,
     registry,
     recent: { lastWindow, redRecent },
+    fleet,
     enrichers: [
       fleetMemoryEnricher(c, registry),
       reputationEnricher(c, new Set(registry.map((m) => m._id))),

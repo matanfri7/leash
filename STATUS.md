@@ -49,7 +49,7 @@ Updated as each item lands (one commit per item).
 | # | Item | Status | Notes |
 |---|---|---|---|
 | 16 | Cart fingerprint, indexed | DONE | `cartFingerprint()` in `lib/risk/l6-duplicates.ts`: sha256(domain + normalized sorted cart lines + amount), stored on every request; index `{fingerprint: 1, createdAt: -1}` (`lib/indexes.ts`); unit tests |
-| 17 | DUPLICATE_REQUEST | TODO | |
+| 17 | DUPLICATE_REQUEST | DONE | `runL6()`: same agent + same fingerprint within 30 min → critical (red) if the earlier request was charged, else +40; links the earlier request. Fleet context prefetched by `loadFleetContext()` (`lib/payments.ts`, types in `lib/risk/fleet-context.ts`). Scenario 5 (`npm run demo:5`) |
 | 18 | CROSS_AGENT_DUPLICATE | TODO | |
 | 19 | MANDATE_ALREADY_FULFILLED | TODO | |
 | 20 | DOUBLE_CHARGE at /api/charge | PARTIAL | L5_TICKET_USED blocks reuse; no request-level duplicate-charge alert |
@@ -81,7 +81,7 @@ Updated as each item lands (one commit per item).
 | 2 | TravelBot scam lookalike → red | PARTIAL | Exists (decline + freeze); needs taint / hidden-text signals |
 | 3 | TravelBot-2 hotel over budget → yellow | PARTIAL | Exists (review) |
 | 4 | TravelBot-2 sister scam → red via fleet memory | TODO | |
-| 5 | ProcureBot re-requests → red DUPLICATE_REQUEST | TODO | |
+| 5 | ProcureBot re-requests → red DUPLICATE_REQUEST | DONE | `agents/scenarios.ts` "retry" |
 | 6 | Split purchase → SPLIT_PURCHASE | TODO | |
 | – | `/api/reset` reseeds everything | PARTIAL | Reseeds the 6 current collections only |
 

@@ -10,6 +10,8 @@ import { evaluate, type EngineDeps, type EngineInput, type Enricher } from "../l
 import { injectionTexts, matchIncidents, textHash } from "../lib/fleet-memory";
 import { reputationSignals } from "../lib/reputation";
 import { similaritySignals, type Hit } from "../lib/scam-pages";
+import { emptyFleet, type FleetContext, type FleetRequest } from "../lib/risk/fleet-context";
+import { cartFingerprint } from "../lib/risk/l6-duplicates";
 import type { JudgeResult } from "../lib/risk/l1-mandate";
 import { RISK_CONFIG, type RiskConfig } from "../lib/risk/risk-config";
 import { demoRegistry } from "../lib/seed";
@@ -117,6 +119,26 @@ const memory = (incidents: FraudIncident[]): Enricher => ({
   run: ({ req, registry: reg }) => matchIncidents(req, reg, incidents),
 });
 const brokenEnricher: Enricher = { name: "Broken enrichment", layer: "MEM", run: async () => { throw new Error("API down"); } };
+
+/** A past request in the fleet, `minAgo` minutes ago. */
+function past(over: Partial<FleetRequest> & { minAgo: number }): FleetRequest {
+  const r = req();
+  const fr: FleetRequest = {
+    _id: `req_past_${Math.random().toString(36).slice(2, 8)}`,
+    agentId: "agent-x",
+    mandateId: "m-x",
+    merchant: r.merchant,
+    amount: r.amount,
+    cart: r.cart,
+    charged: false,
+    status: "passed",
+    color: "green",
+    createdAt: new Date(Date.now() - over.minAgo * 60_000),
+    ...over,
+  };
+  return { ...fr, fingerprint: fr.fingerprint ?? cartFingerprint(fr) };
+}
+const fleetWith = (over: Partial<FleetContext>): FleetContext => ({ ...emptyFleet(), ...over });
 
 // ───────────────────────────── cases ─────────────────────────────
 
@@ -429,6 +451,21 @@ export const CASES: Case[] = [
     score: 0,
     includes: ["ENRICHMENT_DEGRADED"],
     input: () => base({ enrichers: [brokenEnricher] }),
+  },
+
+  // ── L6 duplicates ──
+  {
+    name: "duplicate: same agent, same cart 10 min after a CHARGED one → red",
+    expected: "red",
+    includes: ["DUPLICATE_REQUEST"],
+    input: () => base({ fleet: fleetWith({ requests: [past({ minAgo: 10, charged: true })] }) }),
+  },
+  {
+    name: "duplicate: same cart, not charged yet → +40 (yellow)",
+    expected: "yellow",
+    score: 40,
+    includes: ["DUPLICATE_REQUEST"],
+    input: () => base({ fleet: fleetWith({ requests: [past({ minAgo: 10 })] }) }),
   },
 
   // ── L4 behavior ──

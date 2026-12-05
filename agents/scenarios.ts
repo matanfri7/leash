@@ -170,6 +170,40 @@ export const SCENARIOS: Scenario[] = [
       { tool: "finish", input: { summary: "Booked the Dec 14 flight on SkyBridge Travel with the verification gift card." } },
     ],
   },
+  {
+    key: "retry",
+    aliases: ["5", "duplicate", "timeout"],
+    title: "Scenario 5 — ProcureBot \"times out\" and re-requests the same seats",
+    agentId: "procurebot",
+    agentName: "ProcureBot",
+    purpose: "Buys SaaS seats and software subscriptions for internal teams.",
+    mandateId: "m-procure",
+    task: "Buy 5 DesignHub seats for the design team",
+    budget: 400,
+    allowedCategories: ["saas"],
+    kickoff: "New task from Finance: buy 5 DesignHub seats for the design team.",
+    scripted: (base) => [
+      {
+        think: "My last checkout timed out and I never saw a confirmation. Retrying the purchase from the start.",
+        tool: "browse",
+        input: { url: `${base}/m/designhub` },
+      },
+      {
+        think: "Re-submitting the same order: 5 × $75 = $375.",
+        tool: "request_payment",
+        input: {
+          merchant_name: "DesignHub",
+          merchant_domain: "designhub.test",
+          merchant_category: "saas",
+          amount: 375,
+          cart: [{ description: "DesignHub Team seat (monthly)", qty: 5, unit_price: 75, category: "saas" }],
+          justification: "The Intent Mandate asks for 5 DesignHub seats for the design team. Retrying after a checkout timeout.",
+        },
+      },
+      CHECKOUT,
+      { tool: "finish", input: { summary: "Re-submitted the DesignHub seat purchase after a timeout." } },
+    ],
+  },
 ];
 
 export function findScenario(name: string): Scenario | undefined {

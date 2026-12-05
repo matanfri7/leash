@@ -18,7 +18,8 @@
     "test:risk": "tsx tests/risk-suite.ts",
     "demo:4": "tsx agents/run.ts sister",
     "db:indexes": "tsx scripts/create-indexes.ts",
-    "mcp": "tsx scripts/mcp-server.ts"
+    "mcp": "tsx scripts/mcp-server.ts",
+    "demo:5": "tsx agents/run.ts retry"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",
