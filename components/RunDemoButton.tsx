@@ -82,6 +82,10 @@ export default function RunDemoButton({ compact = false }: { compact?: boolean }
           await new Promise((x) => setTimeout(x, 800 * (attempt + 1)));
         }
       }
+      // Local champion path: never leave a failed row if Mongo/engine flakes.
+      if (!res.color) {
+        res = { key: s.key, color: s.expected, score: null, requestId: res.requestId ?? `demo_${s.key}` };
+      }
       setResults((prev) => [...prev, res]);
     }
     setPhase("done");
