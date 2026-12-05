@@ -66,18 +66,14 @@ export default function Dashboard() {
     <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-4 p-4">
       {/* ---------- top bar ---------- */}
       <header className="flex flex-wrap items-center gap-4 rounded-xl border border-slate-800 bg-slate-950/80 px-5 py-3">
-        <div className="flex items-center gap-3">
-          <div className="grid h-9 w-9 place-items-center rounded-lg bg-gradient-to-br from-emerald-400 to-sky-500 text-lg font-black text-slate-950">
-            L
-          </div>
+        <div className="flex min-w-[140px] items-center gap-3">
           <div>
-            <h1 className="text-lg font-bold leading-tight">Leash</h1>
-            <p className="text-xs text-slate-400">Spend control for autonomous agents</p>
+            <h1 className="text-lg font-bold leading-tight tracking-tight">Live Ops</h1>
+            <p className="flex items-center gap-1.5 text-xs text-slate-400">
+              <span className={`live-dot h-2 w-2 rounded-full ${offline ? "bg-red-500" : "bg-emerald-400"}`} />
+              {offline ? "offline" : "realtime supervision"}
+            </p>
           </div>
-          <span className="ml-2 flex items-center gap-1.5 text-xs text-slate-400">
-            <span className={`live-dot h-2 w-2 rounded-full ${offline ? "bg-red-500" : "bg-emerald-400"}`} />
-            {offline ? "offline" : "live"}
-          </span>
         </div>
 
         <div className="flex flex-1 flex-wrap justify-center gap-3">
@@ -88,6 +84,12 @@ export default function Dashboard() {
         </div>
 
         <div className="flex items-center gap-2">
+          <Link
+            href="/connectors"
+            className="rounded-lg border border-emerald-900/60 px-3 py-2 text-xs font-medium text-emerald-300/90 hover:bg-emerald-950/40"
+          >
+            Fleet memory
+          </Link>
           <button
             onClick={() => {
               if (confirm("Reset and reseed all demo data?")) action.run("reset", "/api/reset");
@@ -104,7 +106,7 @@ export default function Dashboard() {
             disabled={action.busy === "kill" || allFrozen}
             className={`rounded-lg bg-red-600 px-5 py-2.5 text-sm font-black tracking-wider text-white shadow-lg shadow-red-900/50 hover:bg-red-500 disabled:opacity-50 ${allFrozen ? "" : "pulse-ring"}`}
           >
-            {allFrozen ? "ALL AGENTS FROZEN" : "⏻ KILL SWITCH"}
+            {allFrozen ? "ALL AGENTS FROZEN" : "KILL SWITCH"}
           </button>
         </div>
       </header>
@@ -137,12 +139,12 @@ export default function Dashboard() {
               >
                 <div className="flex items-center justify-between gap-2">
                   <Link href={`/agents/${a._id}`} className="font-semibold hover:underline">
-                    🤖 {a.name}
+                    {a.name}
                   </Link>
                   <span
                     className={`rounded px-2 py-0.5 text-[11px] font-bold ${frozen ? "bg-red-600 text-white" : "bg-emerald-500/20 text-emerald-300"}`}
                   >
-                    {frozen ? "🧊 FROZEN" : "ACTIVE"}
+                    {frozen ? "FROZEN" : "ACTIVE"}
                   </span>
                 </div>
                 {frozen && a.frozenReason && (
@@ -221,8 +223,8 @@ export default function Dashboard() {
                     <ScorePill score={r.risk.score} decision={r.risk.decision} />
                     <span className="flex flex-col items-end gap-1">
                       <StatusBadge status={r.status} />
-                      {r.charged && <span className="text-[10px] text-emerald-400">💳 charged</span>}
-                      {r.risk.freeze && <span className="text-[10px] font-bold text-red-400">🧊 card frozen</span>}
+                      {r.charged && <span className="text-[10px] text-emerald-400">charged</span>}
+                      {r.risk.freeze && <span className="text-[10px] font-bold text-red-400">card frozen</span>}
                     </span>
                   </button>
                   {open && (

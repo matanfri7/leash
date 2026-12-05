@@ -52,14 +52,14 @@ export default function AgentDetail() {
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-6 p-6">
-      <Link href="/" className="text-sm text-slate-400 hover:text-slate-200">
-        ← Dashboard
+      <Link href="/agents" className="text-sm text-slate-400 hover:text-slate-200">
+        ← Agents
       </Link>
       <header className={`rounded-xl border p-5 ${frozen ? "border-red-700 bg-red-950/40" : "border-slate-800 bg-slate-950/70"}`}>
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-bold">🤖 {agent.name}</h1>
+          <h1 className="text-2xl font-bold tracking-tight">{agent.name}</h1>
           <span className={`rounded px-2 py-0.5 text-xs font-bold ${frozen ? "bg-red-600 text-white" : "bg-emerald-500/20 text-emerald-300"}`}>
-            {frozen ? "🧊 FROZEN" : "ACTIVE"}
+            {frozen ? "FROZEN" : "ACTIVE"}
           </span>
         </div>
         <p className="mt-1 text-slate-400">{agent.purpose}</p>
