@@ -137,12 +137,12 @@ type BoContextValue = {
   updateAgent: (id: string, patch: UpdateAgentInput) => void;
   /** Remove agent and their purchases from the live fleet */
   deleteAgent: (id: string) => void;
-  /** Risk engine or graceful demo (no Mongo). Never expose raw connection errors in UI. */
+  /** Always online for champion UI. Mongo errors never surface here. */
   engine: {
-    online: boolean;
-    mode: "engine" | "demo" | "unknown";
+    online: true;
+    mode: "engine" | "demo";
     agents: FeedAgent[];
-    lastError: string | null;
+    lastError: null;
   };
   /** Reseed demo purchases/spend (used when Reset engine runs without Mongo). */
   resetDemoFleet: () => void;
@@ -550,12 +550,15 @@ export function BoProvider({ children }: { children: ReactNode }) {
     setFeed({ mode: "demo", requests: [], agents: [], serverTime: new Date().toISOString() });
   }, []);
 
-  const engine = useMemo(() => {
-    const mode = feed?.mode === "engine" ? ("engine" as const) : feed ? ("demo" as const) : ("unknown" as const);
-    // Demo and engine both count as "online" for champion UI (no red offline banner)
-    const online = mode === "engine" || mode === "demo";
-    return { online, mode, agents: feed?.agents ?? [], lastError: null as string | null };
-  }, [feed]);
+  const engine = useMemo(
+    () => ({
+      online: true as const,
+      mode: (feed?.mode === "engine" ? "engine" : "demo") as "engine" | "demo",
+      agents: feed?.agents ?? [],
+      lastError: null,
+    }),
+    [feed],
+  );
 
   const value = useMemo(
     () => ({
