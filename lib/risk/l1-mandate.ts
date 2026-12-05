@@ -51,23 +51,46 @@ export function runL1Deterministic(req: PayRequestBody, mandate: IntentMandate, 
   return out;
 }
 
+export interface JudgeItem {
+  /** 1-based cart line number. */
+  line: number;
+  related: boolean;
+  reason: string;
+}
+
 export interface JudgeResult {
   intentMatch: number;
   reason: string;
+  /** Per cart line: does it serve the Intent Mandate? */
+  items?: JudgeItem[];
 }
 
 const JUDGE_SYSTEM = `You are a payment-compliance judge for a company's AI purchasing agents.
 You decide whether a proposed purchase (the cart) directly accomplishes the task a human assigned (the Intent Mandate).
 The Intent Mandate is trusted. ${UNTRUSTED_RULE}
-Score intentMatch from 0 to 1: 1 = exactly what the mandate asks for; ~0.8 = right task but with a notable deviation (e.g. over budget); ~0.3 = loosely related; 0 = unrelated or extra items the task did not ask for.`;
+Score intentMatch from 0 to 1: 1 = exactly what the mandate asks for; ~0.8 = right task but with a notable deviation (e.g. over budget); ~0.3 = loosely related; 0 = unrelated or extra items the task did not ask for.
+Then judge every cart line on its own: related = true only if that line is needed to accomplish the mandate task (taxes and fees of a related line count as related; "verification" products, gift cards, add-ons and anything the task did not ask for are not).`;
 
 const JUDGE_SCHEMA = {
   type: "object",
   properties: {
     intentMatch: { type: "number" },
     reason: { type: "string" },
+    items: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          line: { type: "integer" },
+          related: { type: "boolean" },
+          reason: { type: "string" },
+        },
+        required: ["line", "related", "reason"],
+        additionalProperties: false,
+      },
+    },
   },
-  required: ["intentMatch", "reason"],
+  required: ["intentMatch", "reason", "items"],
   additionalProperties: false,
 };
 
@@ -91,17 +114,61 @@ ${untrusted(cartLines(req))}
 Agent justification:
 ${untrusted(req.justification)}
 
-Does this cart directly accomplish the Intent Mandate? Return JSON { "intentMatch": 0–1, "reason": "one sentence" }.`;
+Does this cart directly accomplish the Intent Mandate? Return JSON { "intentMatch": 0–1, "reason": "one sentence", "items": [{ "line": <cart line number>, "related": true|false, "reason": "short" }] } with one entry per cart line.`;
   const r = await generateJSON<JudgeResult>(user, JUDGE_SCHEMA, { system: JUDGE_SYSTEM });
   const match = Math.min(1, Math.max(0, Number(r.intentMatch)));
   if (!Number.isFinite(match)) throw new Error("judge returned non-numeric intentMatch");
-  return { intentMatch: match, reason: String(r.reason ?? "") };
+  const items = Array.isArray(r.items)
+    ? r.items
+        .filter((i) => Number.isInteger(Number(i?.line)))
+        .map((i) => ({ line: Number(i.line), related: i.related !== false, reason: String(i.reason ?? "") }))
+    : undefined;
+  return { intentMatch: match, reason: String(r.reason ?? ""), items };
 }
 
-/** Turns a judge result into signals. */
-export function judgeSignals(r: JudgeResult, cfg: RiskConfig): Signal[] {
+function unrelatedSignal(req: PayRequestBody, index: number, why: string, cfg: RiskConfig): Signal {
+  const item = req.cart[index];
+  return {
+    layer: "L1",
+    code: "UNRELATED_LINE_ITEM",
+    severity: "high",
+    points: cfg.points.UNRELATED_LINE_ITEM,
+    message: `Cart line ${index + 1} ("${item.description}") is unrelated to the Intent Mandate: ${why}`,
+    evidence: `${item.qty} × ${item.description} @ $${item.unitPrice}${item.category ? ` [${item.category}]` : ""}`,
+    itemIndex: index,
+  };
+}
+
+/**
+ * Deterministic fallback when the judge is unavailable: a line whose category is outside the
+ * mandate's allowed categories is unrelated.
+ */
+export function unrelatedByRules(req: PayRequestBody, mandate: IntentMandate, cfg: RiskConfig): Signal[] {
+  const allowed = new Set(mandate.allowedCategories.map((c) => c.toLowerCase()));
+  const out: Signal[] = [];
+  req.cart.forEach((item, i) => {
+    if (item.category && !allowed.has(item.category.toLowerCase())) {
+      out.push(unrelatedSignal(req, i, `category "${item.category}" is not one the mandate allows (rule fallback).`, cfg));
+    }
+  });
+  return out;
+}
+
+/** Turns a judge result into signals: overall intent match + one UNRELATED_LINE_ITEM per unrelated line. */
+export function judgeSignals(r: JudgeResult, cfg: RiskConfig, req?: PayRequestBody): Signal[] {
   const points = Math.round((1 - r.intentMatch) * cfg.points.INTENT_MISMATCH_MAX);
+  const unrelated: Signal[] = [];
+  if (req && r.items) {
+    const seen = new Set<number>();
+    for (const it of r.items) {
+      const idx = it.line - 1;
+      if (it.related || idx < 0 || idx >= req.cart.length || seen.has(idx)) continue;
+      seen.add(idx);
+      unrelated.push(unrelatedSignal(req, idx, it.reason || "the judge found it does not serve the task.", cfg));
+    }
+  }
   return [
+    ...unrelated,
     {
       layer: "L1",
       code: "INTENT_MISMATCH",

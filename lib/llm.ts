@@ -16,8 +16,9 @@ import {
   type GenerateContentResponse,
   type Part,
 } from "@google/genai";
+import { RISK_CONFIG } from "./risk/risk-config";
 
-export const LLM_TIMEOUT_MS = 8000;
+export const LLM_TIMEOUT_MS = RISK_CONFIG.llm.timeoutMs;
 /** Fast Flash-tier model, used for both the judge and the agents unless overridden. */
 export const DEFAULT_MODEL = "gemini-3.6-flash";
 
@@ -80,6 +81,7 @@ export interface GenerateJsonOptions {
   model?: string;
   /** Hard timeout for the whole call. Default 8s. */
   timeoutMs?: number;
+  maxOutputTokens?: number;
 }
 
 /**
@@ -93,15 +95,17 @@ export async function generateJSON<T>(
 ): Promise<T> {
   const model = opts.model || process.env.JUDGE_MODEL || DEFAULT_MODEL;
   const timeoutMs = opts.timeoutMs ?? LLM_TIMEOUT_MS;
+  const hedgeAfter = RISK_CONFIG.llm.hedgeAfterMs;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
+
+  const attempt = async (): Promise<T> => {
     const res = await client().models.generateContent({
       model,
       contents: prompt,
       config: {
         ...(opts.system ? { systemInstruction: opts.system } : {}),
-        maxOutputTokens: 1024,
+        maxOutputTokens: opts.maxOutputTokens ?? 2048,
         responseMimeType: "application/json",
         responseJsonSchema: schema,
         thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
@@ -113,6 +117,42 @@ export async function generateJSON<T>(
     const text = res.text;
     if (!text) throw new LlmUnavailableError("no text output");
     return JSON.parse(text) as T;
+  };
+
+  try {
+    // Hedged request: if the first call is slow, fire a second one; the first answer wins.
+    // Both share the same hard deadline, so the budget is still `timeoutMs`.
+    return await new Promise<T>((resolve, reject) => {
+      let pending = 1;
+      let lastErr: unknown;
+      let settled = false;
+      const run = () =>
+        attempt().then(
+          (v) => {
+            if (!settled) {
+              settled = true;
+              resolve(v);
+            }
+          },
+          (e) => {
+            lastErr = e;
+            if (--pending === 0 && !settled) {
+              settled = true;
+              reject(lastErr);
+            }
+          },
+        );
+      run();
+      if (hedgeAfter > 0 && hedgeAfter < timeoutMs) {
+        const h = setTimeout(() => {
+          if (!settled && !controller.signal.aborted) {
+            pending++;
+            run();
+          }
+        }, hedgeAfter);
+        controller.signal.addEventListener("abort", () => clearTimeout(h));
+      }
+    });
   } catch (err) {
     if (err instanceof LlmUnavailableError) throw err;
     if (controller.signal.aborted) throw new LlmUnavailableError(`timed out after ${timeoutMs}ms`);
@@ -122,6 +162,7 @@ export async function generateJSON<T>(
     throw new LlmUnavailableError(err instanceof Error ? err.message : String(err));
   } finally {
     clearTimeout(timer);
+    controller.abort(); // cancel the losing hedge, if any
   }
 }
 

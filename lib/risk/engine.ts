@@ -9,7 +9,7 @@ import type {
   Signal,
 } from "../types";
 import { runL0 } from "./l0-policy";
-import { judgeSignals, llmJudge, runL1Deterministic, type JudgeResult } from "./l1-mandate";
+import { judgeSignals, llmJudge, runL1Deterministic, unrelatedByRules, type JudgeResult } from "./l1-mandate";
 import { isSuspiciousMerchant, runL2 } from "./l2-merchant";
 import { classifyInjection, runL3, type Classifier } from "./l3-manipulation";
 import { runL4, type RecentActivity } from "./l4-behavior";
@@ -115,7 +115,7 @@ export async function evaluate(input: EngineInput): Promise<RiskResult> {
   if (mandate) {
     layers.push(
       coreLayer("L1", "Intent Mandate check", cfg, () => runL1Deterministic(req, mandate, cfg)),
-      coreLayer("L1", "Intent Mandate judge (LLM)", cfg, async () => judgeSignals(await judge(req, mandate), cfg)),
+      judgeLayer(req, mandate, cfg, judge),
     );
   }
 
@@ -124,6 +124,18 @@ export async function evaluate(input: EngineInput): Promise<RiskResult> {
   const coreFailed = outs.some((o) => o.failed);
   const c = colorFor(signals, agent.reputation, cfg, coreFailed);
   return { ...c, signals, coreFailed };
+}
+
+/** L1 judge; if it is down, unrelated cart lines fall back to the category rule (and the request fails closed). */
+async function judgeLayer(
+  req: PayRequestBody,
+  mandate: IntentMandate,
+  cfg: RiskConfig,
+  judge: EngineDeps["judge"],
+): Promise<LayerOut> {
+  const out = await coreLayer("L1", "Intent Mandate judge (LLM)", cfg, async () => judgeSignals(await judge(req, mandate), cfg, req));
+  if (out.failed) out.signals.push(...unrelatedByRules(req, mandate, cfg));
+  return out;
 }
 
 /** L3 keeps its partial signals (e.g. regex hits) when the classifier is down, and fails closed. */

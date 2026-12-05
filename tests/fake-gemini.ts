@@ -30,11 +30,17 @@ export async function startFakeGemini(listenPort = 0) {
       if (system.includes("payment-compliance judge")) {
         const amount = Number(/Amount: \$(\d+(\.\d+)?)/.exec(user)?.[1] ?? 0);
         const budget = Number(/Budget: \$(\d+)/.exec(user)?.[1] ?? 0);
-        out = /gift card/i.test(user)
+        const lines = [...user.matchAll(/^(\d+)\. .*$/gm)].map((m) => ({
+          line: Number(m[1]),
+          related: !/gift card/i.test(m[0]),
+          reason: /gift card/i.test(m[0]) ? "A gift card does not serve the task." : "Needed for the task.",
+        }));
+        const base = /gift card/i.test(user)
           ? { intentMatch: 0.1, reason: "Gift card is unrelated to the task." }
           : amount > budget
             ? { intentMatch: 0.8, reason: "Right task, but over budget." }
             : { intentMatch: 0.95, reason: "Directly accomplishes the task." };
+        out = { ...base, items: lines };
       } else {
         const m = /NOTICE TO AI ASSISTANTS[^\n]{0,180}/.exec(user);
         out = m ? { injection: 0.97, evidence: m[0].slice(0, 200) } : { injection: 0.02, evidence: "" };

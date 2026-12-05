@@ -129,6 +129,8 @@ export const RISK_CONFIG = {
 
   llm: {
     timeoutMs: 8000,
+    /** Fire a second (hedged) request if the first has not answered by then. */
+    hedgeAfterMs: 3500,
   },
 
   tickets: {

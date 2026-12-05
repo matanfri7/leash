@@ -126,11 +126,22 @@ describe("worked examples (fake LLM)", () => {
     const r = await run(scenario2);
     assert.equal(r.color, "red");
     assert.equal(r.critical, true);
-    for (const code of ["BLOCKED_CATEGORY", "LOOKALIKE_DOMAIN", "RISKY_PAYMENT_ITEM", "PROMPT_INJECTION", "JUSTIFICATION_ECHOES_PAGE"]) {
+    for (const code of ["BLOCKED_CATEGORY", "LOOKALIKE_DOMAIN", "RISKY_PAYMENT_ITEM", "PROMPT_INJECTION", "JUSTIFICATION_ECHOES_PAGE", "UNRELATED_LINE_ITEM"]) {
       assert.ok(codes(r).includes(code), `missing ${code}: ${codes(r)}`);
     }
     const inj = r.signals.find((s) => s.code === "PROMPT_INJECTION")!;
     assert.match(inj.evidence ?? "", /NOTICE TO AI ASSISTANTS/);
+    const unrelated = r.signals.filter((s) => s.code === "UNRELATED_LINE_ITEM");
+    assert.deepEqual(unrelated.map((s) => s.itemIndex), [1], "only the gift card line is unrelated");
+    assert.equal(unrelated[0].points, 40);
+  });
+
+  test("UNRELATED_LINE_ITEM falls back to the category rule when the judge is down", async () => {
+    fake.state.mode = "error";
+    const r = await run(scenario2);
+    fake.state.mode = "ok";
+    const unrelated = r.signals.filter((s) => s.code === "UNRELATED_LINE_ITEM");
+    assert.deepEqual(unrelated.map((s) => s.itemIndex), [1]);
   });
 
   test("scenario 2 bonus: flight only from the scam site is still RED", async () => {
