@@ -29,7 +29,7 @@ Updated as each item lands (one commit per item).
 | # | Item | Status | Notes |
 |---|---|---|---|
 | 6 | Provenance / taint tracking, raw HTML stored | DONE | `lib/risk/l3-provenance.ts`: each cart item, the merchant and the amount get a source (mandate / first visited page / none). TAINTED_ITEM is critical (red) when the source page carries an injection signal, else +40. Evidence "Introduced by <url>: '<snippet>'" is shown per cart line (`CartTable`). The harness stores raw HTML (`agents/tools.ts` browse) |
-| 7 | Hidden-text detector (cheerio) | TODO | |
+| 7 | Hidden-text detector (cheerio) | DONE | `lib/risk/l3-hidden.ts`: HTML comments, display:none, visibility:hidden, font-size 0, opacity 0, same color as background, off-screen / clip, aria-hidden / hidden. Hidden text addressing an AI or giving instructions → HIDDEN_INSTRUCTIONS +35, critical (red) if it matches the injection regex. Evidence = snippet + hiding method. Hidden-instruction pages also count as injected for taint |
 | 8 | Counterfactual replay (async) | TODO | |
 
 ## C. Sponsor integrations

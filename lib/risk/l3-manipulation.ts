@@ -1,5 +1,6 @@
 import { generateJSON, untrusted, UNTRUSTED_RULE } from "../llm";
 import type { IntentMandate, PayRequestBody, ProvenanceEntry, Signal } from "../types";
+import { hiddenInstructions, hiddenSignals } from "./l3-hidden";
 import { taintSignals, traceProvenance } from "./l3-provenance";
 import type { RiskConfig } from "./risk-config";
 
@@ -226,6 +227,11 @@ export async function runL3(
       break;
     }
   }
+
+  // Hidden text that addresses an AI or gives instructions (cheerio over the raw HTML).
+  const hidden = hiddenInstructions(pages, (t) => scanPatterns(t).length > 0);
+  signals.push(...hiddenSignals(hidden, cfg));
+  for (const f of hidden) injectedPages.add(f.page.url);
 
   // Provenance / taint: where did each cart item, the merchant and the amount come from?
   const provenance = traceProvenance(req, opts.mandate ?? null, injectedPages, (line) =>
