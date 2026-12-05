@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { Decision, RequestStatus, Severity, Signal } from "@/lib/types";
+import type { Color, RequestStatus, Severity, Signal } from "@/lib/types";
 
 export const money = (n: number) =>
   `$${n.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
@@ -9,32 +9,40 @@ export const money = (n: number) =>
 export const timeOf = (d: string | Date) =>
   new Date(d).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 
-export function scoreColor(score: number, decision?: Decision) {
-  if (decision === "decline" || score >= 70) return "bg-red-500/15 text-red-300 ring-red-500/40";
-  if (decision === "review" || score >= 30) return "bg-amber-500/15 text-amber-300 ring-amber-500/40";
-  return "bg-emerald-500/15 text-emerald-300 ring-emerald-500/40";
-}
+export const COLOR_CLS: Record<Color, string> = {
+  green: "bg-emerald-500/15 text-emerald-300 ring-emerald-500/40",
+  yellow: "bg-amber-500/15 text-amber-300 ring-amber-500/40",
+  red: "bg-red-500/15 text-red-300 ring-red-500/40",
+};
+export const COLOR_DOT: Record<Color, string> = {
+  green: "bg-emerald-400",
+  yellow: "bg-amber-400",
+  red: "bg-red-500",
+};
 
-export function ScorePill({ score, decision }: { score: number; decision?: Decision }) {
+/** Score with its color (green / yellow / red). */
+export function ScorePill({ score, color }: { score: number; color: Color }) {
   return (
     <span
-      className={`inline-flex min-w-10 justify-center rounded-md px-2 py-0.5 font-mono text-sm font-bold ring-1 ${scoreColor(score, decision)}`}
+      className={`inline-flex min-w-12 items-center justify-center gap-1.5 rounded-md px-2 py-0.5 font-mono text-sm font-bold ring-1 ${COLOR_CLS[color]}`}
+      title={color}
     >
+      <span className={`h-2 w-2 rounded-full ${COLOR_DOT[color]}`} />
       {score}
     </span>
   );
 }
 
 const STATUS: Record<RequestStatus, { label: string; cls: string }> = {
-  approved: { label: "APPROVED", cls: "bg-emerald-500/20 text-emerald-300 ring-emerald-500/40" },
-  approved_by_human: { label: "APPROVED · HUMAN", cls: "bg-emerald-500/20 text-emerald-300 ring-emerald-500/40" },
-  pending_review: { label: "HELD", cls: "bg-amber-500/20 text-amber-300 ring-amber-500/50" },
-  declined: { label: "DECLINED", cls: "bg-red-500/20 text-red-300 ring-red-500/50" },
-  denied_by_human: { label: "DENIED · HUMAN", cls: "bg-red-500/20 text-red-300 ring-red-500/50" },
+  passed: { label: "PASSED", cls: "bg-emerald-500/20 text-emerald-300 ring-emerald-500/40" },
+  attention: { label: "NEEDS ATTENTION", cls: "bg-amber-500/20 text-amber-300 ring-amber-500/50" },
+  cleared: { label: "CLEARED · HUMAN", cls: "bg-sky-500/20 text-sky-300 ring-sky-500/40" },
+  flagged: { label: "FLAGGED · HUMAN", cls: "bg-red-500/20 text-red-300 ring-red-500/50" },
+  blocked: { label: "BLOCKED", cls: "bg-red-600 text-white ring-red-500" },
 };
 
 export function StatusBadge({ status }: { status: RequestStatus }) {
-  const s = STATUS[status];
+  const s = STATUS[status] ?? { label: status, cls: "bg-slate-800 text-slate-300 ring-slate-700" };
   return (
     <span className={`whitespace-nowrap rounded px-2 py-0.5 text-[11px] font-bold tracking-wide ring-1 ${s.cls}`}>
       {s.label}
@@ -67,10 +75,19 @@ export function SignalList({ signals }: { signals: Signal[] }) {
             <span className="ml-auto font-mono text-slate-400">{s.points > 0 ? `+${s.points}` : "·"}</span>
           </div>
           <p className="mt-1 text-sm text-slate-200">{s.message}</p>
+          {s.links && s.links.length > 0 && (
+            <div className="mt-1 flex flex-wrap gap-2 text-xs">
+              {s.links.map((l, k) => (
+                <a key={k} href={l.href} target={l.href.startsWith("/") ? undefined : "_blank"} rel="noreferrer" className="text-sky-300 underline hover:text-sky-200">
+                  {l.label}
+                </a>
+              ))}
+            </div>
+          )}
           {s.evidence && (
             <pre
               className={`mt-2 whitespace-pre-wrap break-words rounded p-2 font-mono text-xs ${
-                s.layer === "L3"
+                s.layer === "L3" || s.layer === "MEM"
                   ? "bg-red-950/70 text-red-200 ring-1 ring-red-700/70"
                   : "bg-slate-950 text-slate-300 ring-1 ring-slate-800"
               }`}
@@ -84,16 +101,22 @@ export function SignalList({ signals }: { signals: Signal[] }) {
   );
 }
 
-export function TrustBar({ trust }: { trust: number }) {
-  const color = trust >= 60 ? "bg-emerald-500" : trust >= 35 ? "bg-amber-500" : "bg-red-500";
+/** Agent Reputation 0–100 (starts at 50); sets the yellow threshold. */
+export function ReputationBar({ reputation }: { reputation: number }) {
+  const color = reputation >= 60 ? "bg-emerald-500" : reputation >= 35 ? "bg-amber-500" : "bg-red-500";
   return (
     <div className="flex items-center gap-2">
       <div className="h-1.5 flex-1 overflow-hidden rounded bg-slate-800">
-        <div className={`h-full ${color} transition-all duration-700`} style={{ width: `${trust}%` }} />
+        <div className={`h-full ${color} transition-all duration-700`} style={{ width: `${reputation}%` }} />
       </div>
-      <span className="w-8 text-right font-mono text-xs text-slate-300">{trust}</span>
+      <span className="w-8 text-right font-mono text-xs text-slate-300">{reputation}</span>
     </div>
   );
+}
+
+/** Mirror of lib/risk/risk-config yellowThreshold (client-side display only). */
+export function yellowAt(reputation: number) {
+  return Math.max(20, Math.min(40, 30 + (reputation - 50) / 5));
 }
 
 export function useAction() {

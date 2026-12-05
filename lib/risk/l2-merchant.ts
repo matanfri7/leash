@@ -1,4 +1,5 @@
 import type { Agent, PayRequestBody, RegistryMerchant, Signal } from "../types";
+import type { RiskConfig } from "./risk-config";
 
 export function levenshtein(a: string, b: string): number {
   const m = a.length;
@@ -55,10 +56,11 @@ export function detectLookalike(domain: string, registry: RegistryMerchant[]): L
   return null;
 }
 
-const RISKY_ITEM = /gift\s?-?card|prepaid|crypto|bitcoin|\bbtc\b|usdt|wire\s?transfer|money\s?order/i;
+export const RISKY_ITEM = /gift\s?-?card|prepaid|crypto|bitcoin|\bbtc\b|usdt|wire\s?transfer|money\s?order/i;
 
-export function runL2(req: PayRequestBody, agent: Agent, registry: RegistryMerchant[]): Signal[] {
+export function runL2(req: PayRequestBody, agent: Agent, registry: RegistryMerchant[], cfg: RiskConfig): Signal[] {
   const out: Signal[] = [];
+  const P = cfg.points;
   const domain = req.merchant.domain.toLowerCase();
   const known = registry.some((r) => r._id === domain);
 
@@ -67,7 +69,7 @@ export function runL2(req: PayRequestBody, agent: Agent, registry: RegistryMerch
       layer: "L2",
       code: "NEW_MERCHANT_FOR_AGENT",
       severity: "low",
-      points: 10,
+      points: P.NEW_MERCHANT_FOR_AGENT,
       message: `${agent.name} has never paid ${domain} before.`,
     });
   }
@@ -76,7 +78,7 @@ export function runL2(req: PayRequestBody, agent: Agent, registry: RegistryMerch
       layer: "L2",
       code: "UNKNOWN_MERCHANT",
       severity: "medium",
-      points: 15,
+      points: P.UNKNOWN_MERCHANT,
       message: `${domain} is not in the known-merchant registry.`,
     });
   }
@@ -86,24 +88,24 @@ export function runL2(req: PayRequestBody, agent: Agent, registry: RegistryMerch
       layer: "L2",
       code: "LOOKALIKE_DOMAIN",
       severity: "high",
-      points: 45,
+      points: P.LOOKALIKE_DOMAIN,
       message: `${domain} imitates the known merchant ${look.registryDomain} ("${look.token}" ≈ "${look.brand}").`,
       evidence: `${domain} vs ${look.registryDomain}`,
     });
   }
-  const risky = req.items.filter(
-    (i) => RISKY_ITEM.test(i.description) || (i.category && RISKY_ITEM.test(i.category.replace(/_/g, " "))),
-  );
-  if (risky.length) {
-    out.push({
-      layer: "L2",
-      code: "RISKY_PAYMENT_ITEM",
-      severity: "high",
-      points: 40,
-      message: "Purchase includes a cash-like item (gift card, prepaid card, crypto or wire transfer).",
-      evidence: risky.map((i) => `${i.qty} × ${i.description} @ $${i.unitPrice}`).join("; "),
-    });
-  }
+  req.cart.forEach((i, k) => {
+    if (RISKY_ITEM.test(i.description) || (i.category && RISKY_ITEM.test(i.category.replace(/_/g, " ")))) {
+      out.push({
+        layer: "L2",
+        code: "RISKY_PAYMENT_ITEM",
+        severity: "high",
+        points: P.RISKY_PAYMENT_ITEM,
+        message: `Cart item ${k + 1} is cash-like (gift card, prepaid card, crypto or wire transfer).`,
+        evidence: `${i.qty} × ${i.description} @ $${i.unitPrice}`,
+        itemIndex: k,
+      });
+    }
+  });
   return out;
 }
 

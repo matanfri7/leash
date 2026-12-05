@@ -1,6 +1,6 @@
 import type { Collections } from "./db";
 import { CATALOG, REGISTRY_BRANDS, REGISTRY_FILLERS } from "./merchants";
-import type { Agent, HistoryItem, Mandate, Policy, RegistryMerchant } from "./types";
+import type { Agent, HistoryItem, IntentMandate, Policy, RegistryMerchant } from "./types";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -39,7 +39,8 @@ export function demoAgents(): Agent[] {
       purpose: "Buys SaaS seats and software subscriptions for internal teams.",
       status: "active",
       policy: { perTxLimit: 1000, dailyLimit: 2000, blockedCategories: BLOCKED, blockedDomains: [] },
-      trust: 70,
+      reputation: 70,
+      enforce: false,
       history: history(
         PROCURE_AMOUNTS,
         ["designhub.test", "pixelforge.test", "brightdesk.test", "cloudnest.test"],
@@ -52,7 +53,8 @@ export function demoAgents(): Agent[] {
       purpose: "Books flights for employee business travel.",
       status: "active",
       policy: travelPolicy(),
-      trust: 50,
+      reputation: 50,
+      enforce: false,
       history: history(TRAVEL_AMOUNTS, ["skybridge-air.test", "metroline-rail.test"], "travel"),
     },
     {
@@ -61,13 +63,14 @@ export function demoAgents(): Agent[] {
       purpose: "Books hotels and ground travel for team offsites.",
       status: "active",
       policy: travelPolicy(),
-      trust: 50,
+      reputation: 50,
+      enforce: false,
       history: history(TRAVEL_AMOUNTS, ["skybridge-air.test", "metroline-rail.test"], "travel"),
     },
   ];
 }
 
-export function demoMandates(): Mandate[] {
+export function demoMandates(): IntentMandate[] {
   const expiresAt = new Date(Date.now() + DAY);
   return [
     {

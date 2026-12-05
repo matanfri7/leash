@@ -7,11 +7,11 @@ Updated as each item lands (one commit per item).
 
 | Rule | Status | Notes |
 |---|---|---|
-| MONITOR mode: every payment → green / yellow / red with reasons + evidence | TODO | Engine returns approve / review / decline and blocks |
-| All tunable numbers in `lib/risk/risk-config.ts` | TODO | Numbers scattered across `lib/risk/*` |
+| MONITOR mode: every payment → green / yellow / red with reasons + evidence | DONE | `lib/risk/engine.ts` `colorFor()`; everything goes through and yellow / red raise alerts. A frozen agent (manual freeze / kill switch) is always blocked |
+| All tunable numbers in `lib/risk/risk-config.ts` | DONE | Points, thresholds, windows, timeouts, reputation deltas |
 | All LLM calls through `lib/llm.ts` (Gemini), `<untrusted>` wrapping | DONE | `generateJSON` / `runToolLoop`, `untrusted()` + `UNTRUSTED_RULE` |
 | Sponsor integrations behind `lib/integrations/<name>.ts` with timeout + mock | TODO | No integrations yet |
-| Failed core check (L1/L3 LLM) → at least yellow | PARTIAL | Exists as "review"; needs color semantics |
+| Failed core check (L1/L3 LLM) → at least yellow | DONE | `coreFailed` in the engine; tested in `tests/engine.test.mts` (error + 8s timeout) |
 | Demo brands fictional (.test) | DONE | |
 
 ## A. Core & naming
@@ -20,8 +20,8 @@ Updated as each item lands (one commit per item).
 |---|---|---|---|
 | 1 | AP2 naming: Intent Mandate / Cart, each cart line on dashboard | PARTIAL | Items listed in the expanded row; naming still "mandate" / "items" |
 | 2 | UNRELATED_LINE_ITEM (+40) | TODO | |
-| 3 | Agent Reputation (rename trust), deltas, bar on agent card | PARTIAL | `trust` with the same threshold formula and similar deltas; needs rename + yellow-based deltas |
-| 4 | Per-agent Enforce toggle (off by default) | TODO | Engine always blocks today |
+| 3 | Agent Reputation (rename trust), deltas, bar on agent card | DONE | `Agent.reputation`; green +2, human-cleared yellow +1, human-flagged yellow −8, red −10 (`lib/payments.ts`); `ReputationBar` on each card. Landed with the monitor-mode commit (shared code path) |
+| 4 | Per-agent Enforce toggle (off by default) | DONE | `Agent.enforce`, `POST /api/agents/:id/enforce`, button on each card; red → blocked (critical → freeze). Landed with the monitor-mode commit |
 | 5 | Labeled test suite (30–40), `npm run test:risk` table | PARTIAL | 14 unit tests in `tests/engine.test.mts`, no labeled suite |
 
 ## B. L3 upgrades

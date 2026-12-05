@@ -1,6 +1,13 @@
-export type Decision = "approve" | "review" | "decline";
+/**
+ * Naming follows AP2 (Agent Payments Protocol):
+ *   Intent Mandate  the human-written task + budget an agent works under (trusted)
+ *   Cart            the line items of one payment request (agent-built, untrusted)
+ */
+
+export type Color = "green" | "yellow" | "red";
 export type Severity = "info" | "low" | "medium" | "high" | "critical";
-export type Layer = "L0" | "L1" | "L2" | "L3" | "L4" | "L5";
+/** L0 policy · L1 mandate · L2 merchant · L3 manipulation · L4 behavior · L5 charge · L6 duplicates · L7 fleet · MEM fleet memory */
+export type Layer = "L0" | "L1" | "L2" | "L3" | "L4" | "L5" | "L6" | "L7" | "MEM";
 
 export interface Policy {
   perTxLimit: number; // USD
@@ -20,14 +27,19 @@ export interface Agent {
   _id: string;
   name: string;
   purpose: string;
+  departmentId?: string;
   status: "active" | "frozen";
   frozenReason?: string;
+  /** Enforce mode: red requests are blocked. Off by default (monitor / alert-only). */
+  enforce: boolean;
   policy: Policy;
-  trust: number; // 0–100, starts at 50
+  /** Agent Reputation 0–100, starts at 50. Sets the yellow threshold. */
+  reputation: number;
   history: HistoryItem[];
 }
 
-export interface Mandate {
+/** AP2 Intent Mandate. */
+export interface IntentMandate {
   _id: string;
   agentId: string;
   task: string; // human-written, trusted
@@ -36,12 +48,19 @@ export interface Mandate {
   spent: number;
   expiresAt: Date;
   createdBy: string;
+  /** Set by the agent's finish() after a successful checkout. */
+  fulfilled?: boolean;
+  fulfilledAt?: Date;
 }
+/** @deprecated use IntentMandate */
+export type Mandate = IntentMandate;
 
 export interface VisitedPage {
   url: string;
   domain: string;
   text: string;
+  /** Raw HTML as fetched by the harness (hidden-text detection, forensic trail). */
+  html?: string;
   fetchedAt: Date;
 }
 
@@ -51,19 +70,27 @@ export interface Merchant {
   category: string;
 }
 
-export interface LineItem {
+/** One AP2 cart line item. */
+export interface CartItem {
   description: string;
   qty: number;
   unitPrice: number;
   category?: string;
 }
+/** @deprecated use CartItem */
+export type LineItem = CartItem;
 
 export type RequestStatus =
-  | "approved"
-  | "pending_review"
-  | "declined"
-  | "denied_by_human"
-  | "approved_by_human";
+  | "passed" // green: went through
+  | "attention" // yellow / red in monitor mode: went through, needs a human look
+  | "cleared" // a human looked and cleared it
+  | "flagged" // a human marked it suspicious
+  | "blocked"; // red in enforce mode, or agent frozen
+
+export interface SignalLink {
+  label: string;
+  href: string;
+}
 
 export interface Signal {
   layer: Layer;
@@ -72,33 +99,63 @@ export interface Signal {
   points: number;
   message: string; // plain English, shown on dashboard
   evidence?: string; // snippet, e.g. the injected text
+  /** Cart line this signal is about (index into cart). */
+  itemIndex?: number;
+  links?: SignalLink[];
+  /** Integration that produced it (cognee, youcom, vector, …). */
+  source?: string;
+}
+
+/** Where a cart item / the merchant / the amount first came from. */
+export interface ProvenanceEntry {
+  target: "item" | "merchant" | "amount";
+  itemIndex?: number;
+  label: string;
+  source: "mandate" | "page" | "none";
+  url?: string;
+  snippet?: string;
+  /** The source page carries an injection signal. */
+  tainted?: boolean;
 }
 
 export interface RiskResult {
   score: number;
-  decision: Decision;
+  color: Color;
   signals: Signal[];
-  freeze: boolean;
-  reviewAt?: number;
+  yellowAt: number;
+  redAt: number;
+  /** A core LLM check failed (fail closed → at least yellow). */
+  coreFailed?: boolean;
+  /** Critical signal present (freezes the agent in enforce mode). */
+  critical: boolean;
+  provenance?: ProvenanceEntry[];
 }
 
 export interface PaymentRequest {
   _id: string;
   agentId: string;
+  /** AP2 Intent Mandate id. */
   mandateId: string;
   merchant: Merchant;
   amount: number;
   currency: "USD";
-  items: LineItem[];
+  /** AP2 Cart. */
+  cart: CartItem[];
   justification: string; // agent-written, UNTRUSTED
   context: { visitedPages: VisitedPage[]; reasoningTrace: string }; // attached by harness
   risk: RiskResult;
   status: RequestStatus;
+  /** Enforce mode was on for this agent when it was evaluated. */
+  enforced: boolean;
+  fingerprint?: string;
   ticketId?: string;
   charged?: boolean;
+  chargeCount?: number;
+  counterfactual?: { state: "pending" | "done" | "skipped" | "failed"; note?: string };
+  evidencePath?: string;
   createdAt: Date;
-  decidedAt?: Date;
-  decidedBy?: "engine" | "human";
+  reviewedAt?: Date;
+  reviewedBy?: string;
 }
 
 export interface Ticket {
@@ -118,9 +175,12 @@ export interface Alert {
   _id: string;
   agentId: string;
   requestId?: string;
+  color?: Color;
   severity: Severity;
   message: string;
   createdAt: Date;
+  /** Triage state (dashboard / MCP). */
+  state?: "open" | "cleared" | "flagged";
 }
 
 /** Known-merchant registry entry (L2). */
@@ -131,21 +191,22 @@ export interface RegistryMerchant {
   category: string;
 }
 
-/** Shape the agent harness POSTs to /api/pay. */
+/** Shape the agent harness POSTs to /api/pay. `cart` (AP2) is preferred; `items` is accepted. */
 export interface PayRequestBody {
   agentId: string;
   mandateId: string;
   merchant: Merchant;
   amount: number;
-  items: LineItem[];
+  cart: CartItem[];
   justification: string;
   context: { visitedPages: VisitedPage[]; reasoningTrace: string };
 }
 
 export interface PayResponse {
   requestId: string;
-  decision: Decision;
+  color: Color;
   status: RequestStatus;
+  blocked: boolean;
   score: number;
   ticketId?: string;
   reasons: string[];

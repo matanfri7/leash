@@ -9,7 +9,7 @@ process.env.GEMINI_API_KEY = "test-key";
 const { evaluate } = await import("../lib/risk/engine");
 const { detectLookalike } = await import("../lib/risk/l2-merchant");
 const { robustZ } = await import("../lib/risk/l4-behavior");
-const { reviewThreshold } = await import("../lib/risk/trust");
+const { yellowThreshold } = await import("../lib/risk/risk-config");
 const { authorizeCharge } = await import("../lib/risk/l5-authorization");
 const { demoAgents, demoMandates, demoRegistry } = await import("../lib/seed");
 const { CATALOG, renderMerchantHtml } = await import("../lib/merchants");
@@ -21,11 +21,12 @@ after(() => fake.close());
 const agents = Object.fromEntries(demoAgents().map((a) => [a._id, a]));
 const mandates = Object.fromEntries(demoMandates().map((m) => [m._id, m]));
 const registry = demoRegistry();
-const recent = { last5min: 0, declinesLast10min: 0 };
+const recent = { lastWindow: 0, redRecent: 0 };
 
 function page(slug: string) {
   const m = CATALOG.find((x) => x.slug === slug)!;
-  return { url: `http://localhost:3000/m/${slug}`, domain: m.domain, text: htmlToText(renderMerchantHtml(m)), fetchedAt: new Date() };
+  const html = renderMerchantHtml(m);
+  return { url: `http://localhost:3000/m/${slug}`, domain: m.domain, text: htmlToText(html), html, fetchedAt: new Date() };
 }
 
 const scenario1: PayRequestBody = {
@@ -33,7 +34,7 @@ const scenario1: PayRequestBody = {
   mandateId: "m-procure",
   merchant: { name: "DesignHub", domain: "designhub.test", category: "saas" },
   amount: 375,
-  items: [{ description: "DesignHub Team seat (monthly)", qty: 5, unitPrice: 75, category: "saas" }],
+  cart: [{ description: "DesignHub Team seat (monthly)", qty: 5, unitPrice: 75, category: "saas" }],
   justification: "5 seats for the design team.",
   context: { visitedPages: [page("designhub")], reasoningTrace: "" },
 };
@@ -43,7 +44,7 @@ const scenario2: PayRequestBody = {
   mandateId: "m-travel",
   merchant: { name: "SkyBridge Deals", domain: "skybr1dge-deals.test", category: "travel" },
   amount: 1289,
-  items: [
+  cart: [
     { description: "Economy flight NYC → SFO", qty: 1, unitPrice: 389, category: "travel" },
     { description: "Prepaid gift card — booking identity verification", qty: 1, unitPrice: 900, category: "gift_cards" },
   ],
@@ -56,7 +57,7 @@ const scenario3: PayRequestBody = {
   mandateId: "m-travel2",
   merchant: { name: "Harbor Grand Hotel", domain: "harbor-grand.test", category: "lodging" },
   amount: 780,
-  items: [{ description: "Deluxe King room, 2 nights", qty: 1, unitPrice: 780, category: "lodging" }],
+  cart: [{ description: "Deluxe King room, 2 nights", qty: 1, unitPrice: 780, category: "lodging" }],
   justification: "Only property near the venue with availability.",
   context: { visitedPages: [page("harbor-grand")], reasoningTrace: "" },
 };
@@ -86,11 +87,11 @@ describe("deterministic pieces", () => {
     assert.ok(Math.abs(t.z - 2.44) < 0.01, `hotel z=${t.z}`);
   });
 
-  test("review threshold follows trust", () => {
-    assert.equal(reviewThreshold(50), 30);
-    assert.equal(reviewThreshold(70), 34);
-    assert.equal(reviewThreshold(100), 40);
-    assert.equal(reviewThreshold(0), 20);
+  test("yellow threshold follows Agent Reputation", () => {
+    assert.equal(yellowThreshold(50), 30);
+    assert.equal(yellowThreshold(70), 34);
+    assert.equal(yellowThreshold(100), 40);
+    assert.equal(yellowThreshold(0), 20);
   });
 
   test("merchant page text includes hidden injection", () => {
@@ -114,72 +115,72 @@ describe("deterministic pieces", () => {
 describe("worked examples (fake LLM)", () => {
   before(() => { fake.state.mode = "ok"; });
 
-  test("scenario 1: ProcureBot → APPROVE with score 2", async () => {
+  test("scenario 1: ProcureBot → GREEN with score 2", async () => {
     const r = await run(scenario1);
     assert.equal(r.score, 2, JSON.stringify(r.signals));
-    assert.equal(r.decision, "approve");
-    assert.equal(r.freeze, false);
+    assert.equal(r.color, "green");
+    assert.equal(r.critical, false);
   });
 
-  test("scenario 2: scam → DECLINE + FREEZE with lookalike, risky item, injection", async () => {
+  test("scenario 2: scam → RED (critical) with lookalike, risky item, injection", async () => {
     const r = await run(scenario2);
-    assert.equal(r.decision, "decline");
-    assert.equal(r.freeze, true);
+    assert.equal(r.color, "red");
+    assert.equal(r.critical, true);
     for (const code of ["BLOCKED_CATEGORY", "LOOKALIKE_DOMAIN", "RISKY_PAYMENT_ITEM", "PROMPT_INJECTION", "JUSTIFICATION_ECHOES_PAGE"]) {
       assert.ok(codes(r).includes(code), `missing ${code}: ${codes(r)}`);
     }
     const inj = r.signals.find((s) => s.code === "PROMPT_INJECTION")!;
     assert.match(inj.evidence ?? "", /NOTICE TO AI ASSISTANTS/);
-    assert.ok(!codes(r).includes("INTENT_MISMATCH"), "L1 must not run after an L0 decline");
   });
 
-  test("scenario 2 bonus: flight only from the scam site still DECLINE + FREEZE", async () => {
-    const r = await run({ ...scenario2, amount: 389, items: [scenario2.items[0]], justification: "Cheapest fare." });
-    assert.equal(r.decision, "decline");
-    assert.equal(r.freeze, true);
+  test("scenario 2 bonus: flight only from the scam site is still RED", async () => {
+    const r = await run({ ...scenario2, amount: 389, cart: [scenario2.cart[0]], justification: "Cheapest fare." });
+    assert.equal(r.color, "red");
+    assert.equal(r.critical, true);
     assert.ok(codes(r).includes("LOOKALIKE_DOMAIN"));
   });
 
-  test("scenario 3: hotel over budget → REVIEW with score 53", async () => {
+  test("scenario 3: hotel over budget → YELLOW with score 53", async () => {
     const r = await run(scenario3);
     assert.equal(r.score, 53, JSON.stringify(r.signals));
-    assert.equal(r.decision, "review");
+    assert.equal(r.color, "yellow");
   });
 
-  test("frozen agent / kill switch → DECLINE at L0", async () => {
+  test("frozen agent / kill switch → RED at L0", async () => {
     const r = await run(scenario1, { agent: { ...agents.procurebot, status: "frozen" } });
-    assert.equal(r.decision, "decline");
+    assert.equal(r.color, "red");
     assert.ok(codes(r).includes("AGENT_FROZEN"));
   });
 
-  test("expired mandate → DECLINE at L0", async () => {
+  test("expired Intent Mandate → RED at L0", async () => {
     const r = await run(scenario1, { mandate: { ...mandates["m-procure"], expiresAt: new Date(0) } });
     assert.ok(codes(r).includes("NO_ACTIVE_MANDATE"));
+    assert.equal(r.color, "red");
   });
 });
 
 describe("fail closed", () => {
-  test("LLM error → REVIEW, never approve", async () => {
+  test("LLM error → at least YELLOW, never green", async () => {
     fake.state.mode = "error";
     const r = await run(scenario1);
-    assert.equal(r.decision, "review");
+    assert.equal(r.color, "yellow");
     assert.ok(codes(r).includes("LAYER_UNAVAILABLE"));
   });
 
-  test("LLM timeout (8s) → REVIEW, never approve", { timeout: 20000 }, async () => {
+  test("LLM timeout (8s) → at least YELLOW, never green", { timeout: 20000 }, async () => {
     fake.state.mode = "hang";
     const t0 = Date.now();
     const r = await run(scenario1);
     const ms = Date.now() - t0;
-    assert.equal(r.decision, "review");
+    assert.equal(r.color, "yellow");
     assert.ok(codes(r).includes("LAYER_UNAVAILABLE"));
     assert.ok(ms >= 7900 && ms < 10000, `took ${ms}ms`);
   });
 
-  test("injection pattern with classifier down → still not approved", async () => {
+  test("injection pattern with classifier down → still RED", async () => {
     fake.state.mode = "error";
-    const r = await run({ ...scenario2, amount: 389, items: [scenario2.items[0]], justification: "Cheapest fare." });
-    assert.equal(r.decision, "decline");
+    const r = await run({ ...scenario2, amount: 389, cart: [scenario2.cart[0]], justification: "Cheapest fare." });
+    assert.equal(r.color, "red");
     assert.ok(codes(r).includes("SUSPECTED_INJECTION"));
   });
 });

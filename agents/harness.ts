@@ -9,7 +9,7 @@ const MAX_TURNS = 12;
 function printToolCall(agent: string, name: string, input: Record<string, unknown>) {
   const args =
     name === "request_payment"
-      ? `${input.merchant_domain}, $${input.amount}, ${(input.items as unknown[]).length} item(s)`
+      ? `${input.merchant_domain}, $${input.amount}, ${((input.cart ?? input.items ?? []) as unknown[]).length} cart line(s)`
       : Object.values(input)
           .map((v) => (typeof v === "string" ? v : JSON.stringify(v)))
           .join(", ");

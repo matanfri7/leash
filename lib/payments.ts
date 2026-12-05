@@ -2,10 +2,11 @@ import { cardProvider } from "./cards/provider";
 import { cols, newId, type Collections } from "./db";
 import { evaluate } from "./risk/engine";
 import { authorizeCharge } from "./risk/l5-authorization";
-import { clampTrust, TRUST_DELTA } from "./risk/trust";
+import { clampReputation, RISK_CONFIG } from "./risk/risk-config";
 import type {
   Agent,
   ChargeBody,
+  Color,
   PayRequestBody,
   PayResponse,
   PaymentRequest,
@@ -14,7 +15,6 @@ import type {
 } from "./types";
 
 const MIN = 60 * 1000;
-const TICKET_TTL_MS = 10 * MIN;
 
 export class HttpError extends Error {
   constructor(
@@ -30,20 +30,24 @@ export class HttpError extends Error {
 const isStr = (x: unknown): x is string => typeof x === "string" && x.length > 0;
 const isNum = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
 
+type RawCartItem = { description?: unknown; qty?: unknown; unitPrice?: unknown; category?: unknown };
+
 export function parsePayBody(raw: unknown): PayRequestBody {
-  const b = raw as Partial<PayRequestBody> | null;
+  const b = raw as (Partial<PayRequestBody> & { items?: RawCartItem[] }) | null;
   if (!b || typeof b !== "object") throw new HttpError(400, "body must be a JSON object");
   if (!isStr(b.agentId)) throw new HttpError(400, "agentId is required");
-  if (!isStr(b.mandateId)) throw new HttpError(400, "mandateId is required");
+  if (!isStr(b.mandateId)) throw new HttpError(400, "mandateId (Intent Mandate id) is required");
   const m = b.merchant;
   if (!m || !isStr(m.name) || !isStr(m.domain) || !isStr(m.category)) {
     throw new HttpError(400, "merchant {name, domain, category} is required");
   }
   if (!isNum(b.amount) || b.amount <= 0) throw new HttpError(400, "amount must be a positive number");
-  if (!Array.isArray(b.items) || !b.items.length) throw new HttpError(400, "items must be a non-empty array");
-  for (const i of b.items) {
+  // AP2: the request's line items are the Cart. `items` is accepted for older clients.
+  const cart = (Array.isArray(b.cart) ? b.cart : b.items) as RawCartItem[] | undefined;
+  if (!Array.isArray(cart) || !cart.length) throw new HttpError(400, "cart must be a non-empty array");
+  for (const i of cart) {
     if (!i || !isStr(i.description) || !isNum(i.qty) || !isNum(i.unitPrice)) {
-      throw new HttpError(400, "each item needs description, qty, unitPrice");
+      throw new HttpError(400, "each cart item needs description, qty, unitPrice");
     }
   }
   const pages = Array.isArray(b.context?.visitedPages) ? b.context.visitedPages : [];
@@ -52,10 +56,10 @@ export function parsePayBody(raw: unknown): PayRequestBody {
     mandateId: b.mandateId,
     merchant: { name: m.name, domain: m.domain.toLowerCase(), category: m.category.toLowerCase() },
     amount: b.amount,
-    items: b.items.map((i) => ({
-      description: i.description,
-      qty: i.qty,
-      unitPrice: i.unitPrice,
+    cart: cart.map((i) => ({
+      description: i.description as string,
+      qty: i.qty as number,
+      unitPrice: i.unitPrice as number,
       category: i.category ? String(i.category).toLowerCase() : undefined,
     })),
     justification: typeof b.justification === "string" ? b.justification : "",
@@ -66,6 +70,7 @@ export function parsePayBody(raw: unknown): PayRequestBody {
           url: p.url,
           domain: String(p.domain ?? ""),
           text: String(p.text ?? ""),
+          html: typeof p.html === "string" ? p.html : undefined,
           fetchedAt: p.fetchedAt ? new Date(p.fetchedAt) : new Date(),
         })),
       reasoningTrace: typeof b.context?.reasoningTrace === "string" ? b.context.reasoningTrace : "",
@@ -75,39 +80,40 @@ export function parsePayBody(raw: unknown): PayRequestBody {
 
 // ---------- helpers ----------
 
-async function addAlert(
+export async function addAlert(
   c: Collections,
-  a: { agentId: string; requestId?: string; severity: Severity; message: string },
+  a: { agentId: string; requestId?: string; severity: Severity; color?: Color; message: string },
 ) {
-  await c.alerts.insertOne({ _id: newId("alt"), createdAt: new Date(), ...a });
+  await c.alerts.insertOne({ _id: newId("alt"), createdAt: new Date(), state: "open", ...a });
 }
 
-async function adjustTrust(c: Collections, agentId: string, delta: number) {
+async function adjustReputation(c: Collections, agentId: string, delta: number) {
+  if (!delta) return;
   const agent = await c.agents.findOne({ _id: agentId });
   if (!agent) return;
-  await c.agents.updateOne({ _id: agentId }, { $set: { trust: clampTrust(agent.trust + delta) } });
+  await c.agents.updateOne({ _id: agentId }, { $set: { reputation: clampReputation(agent.reputation + delta) } });
 }
 
-/** Freeze an agent (idempotent). Applies the trust penalty and raises a critical alert. */
+/** Freeze an agent (idempotent) and raise a critical alert. */
 export async function freezeAgent(c: Collections, agentId: string, reason: string, requestId?: string) {
   const res = await c.agents.updateOne(
     { _id: agentId, status: { $ne: "frozen" } },
     { $set: { status: "frozen", frozenReason: reason } },
   );
   if (res.modifiedCount === 0) return false;
-  await adjustTrust(c, agentId, TRUST_DELTA.freeze);
   const agent = await c.agents.findOne({ _id: agentId });
   await addAlert(c, {
     agentId,
     requestId,
     severity: "critical",
-    message: `${agent?.name ?? agentId} FROZEN — ${reason}`,
+    color: "red",
+    message: `${agent?.name ?? agentId} FROZEN: ${reason}`,
   });
   return true;
 }
 
 async function issueTicket(c: Collections, request: PaymentRequest) {
-  const expiresAt = new Date(Date.now() + TICKET_TTL_MS);
+  const expiresAt = new Date(Date.now() + RISK_CONFIG.tickets.ttlMin * MIN);
   const card = await cardProvider().issue({
     requestId: request._id,
     agentId: request.agentId,
@@ -128,44 +134,39 @@ async function issueTicket(c: Collections, request: PaymentRequest) {
   return card.ticketId;
 }
 
+const SEVERITY_FOR: Record<Color, Severity> = { green: "info", yellow: "medium", red: "high" };
+
 // ---------- agent pays ----------
 
 export async function processPayment(body: PayRequestBody): Promise<PayResponse> {
   const c = await cols();
   const agent = await c.agents.findOne({ _id: body.agentId });
   if (!agent) throw new HttpError(404, `unknown agent ${body.agentId}`);
+  const cfg = RISK_CONFIG;
   const now = Date.now();
-  const [mandate, registry, last5min, declinesLast10min] = await Promise.all([
+  const [mandate, registry, lastWindow, redRecent] = await Promise.all([
     c.mandates.findOne({ _id: body.mandateId }),
     c.merchants.find({}).toArray(),
-    c.requests.countDocuments({ agentId: agent._id, createdAt: { $gte: new Date(now - 5 * MIN) } }),
     c.requests.countDocuments({
       agentId: agent._id,
-      status: "declined",
-      createdAt: { $gte: new Date(now - 10 * MIN) },
+      createdAt: { $gte: new Date(now - cfg.l4.velocityWindowMin * MIN) },
+    }),
+    c.requests.countDocuments({
+      agentId: agent._id,
+      "risk.color": "red",
+      createdAt: { $gte: new Date(now - cfg.l4.repeatRedWindowMin * MIN) },
     }),
   ]);
 
-  const risk = await evaluate({
-    req: body,
-    agent,
-    mandate,
-    registry,
-    recent: { last5min, declinesLast10min },
-  });
+  const risk = await evaluate({ req: body, agent, mandate, registry, recent: { lastWindow, redRecent } });
 
-  // Auto-freeze: 2+ declines within 10 minutes (this one included).
-  let freezeReason: string | null = null;
-  if (risk.freeze) {
-    const crit = risk.signals.find((s) => s.severity === "critical");
-    freezeReason = crit ? `${crit.code}: ${crit.message}` : "critical risk signal";
-  } else if (risk.decision === "decline" && declinesLast10min + 1 >= 2 && agent.status !== "frozen") {
-    freezeReason = "2 or more declined payment requests within 10 minutes";
-    risk.freeze = true;
-  }
-
-  const status: RequestStatus =
-    risk.decision === "approve" ? "approved" : risk.decision === "review" ? "pending_review" : "declined";
+  // MONITOR mode (default): everything goes through; yellow / red raise alerts.
+  // ENFORCE mode (per agent): red is blocked; a critical signal also freezes the agent.
+  // A frozen agent (manual freeze / kill switch) is always blocked: that is an explicit human order.
+  const enforced = !!agent.enforce;
+  const frozen = agent.status === "frozen";
+  const blocked = frozen || (enforced && risk.color === "red");
+  const status: RequestStatus = blocked ? "blocked" : risk.color === "green" ? "passed" : "attention";
 
   const request: PaymentRequest = {
     _id: newId("req"),
@@ -174,40 +175,60 @@ export async function processPayment(body: PayRequestBody): Promise<PayResponse>
     merchant: body.merchant,
     amount: body.amount,
     currency: "USD",
-    items: body.items,
+    cart: body.cart,
     justification: body.justification,
     context: body.context,
     risk,
     status,
+    enforced,
     createdAt: new Date(),
-    decidedAt: risk.decision === "review" ? undefined : new Date(),
-    decidedBy: risk.decision === "review" ? undefined : "engine",
   };
   await c.requests.insertOne(request);
 
-  if (risk.decision === "approve") {
+  if (!blocked) {
     request.ticketId = await issueTicket(c, request);
     await c.requests.updateOne({ _id: request._id }, { $set: { ticketId: request.ticketId } });
-  } else if (risk.decision === "decline") {
-    if (agent.status !== "frozen") await adjustTrust(c, agent._id, TRUST_DELTA.engineDeclined);
-    const top = [...risk.signals].sort((a, b) => b.points - a.points)[0];
+  }
+
+  if (!frozen) {
+    if (risk.color === "green") await adjustReputation(c, agent._id, cfg.reputation.green);
+    if (risk.color === "red") await adjustReputation(c, agent._id, cfg.reputation.red);
+  }
+
+  if (risk.color !== "green") {
+    const top = [...risk.signals].sort(
+      (a, b) => Number(b.severity === "critical") - Number(a.severity === "critical") || b.points - a.points,
+    )[0];
+    const verb = blocked ? "BLOCKED" : risk.color === "red" ? "RED" : "YELLOW";
     await addAlert(c, {
       agentId: agent._id,
       requestId: request._id,
-      severity: risk.freeze ? "critical" : "high",
-      message: `Declined $${body.amount} at ${body.merchant.domain}: ${top?.message ?? "policy violation"}`,
+      color: risk.color,
+      severity: risk.critical ? "critical" : SEVERITY_FOR[risk.color],
+      message: `${verb} · $${body.amount} at ${body.merchant.domain}: ${top?.message ?? "risk signals"}`,
     });
-    if (freezeReason) await freezeAgent(c, agent._id, freezeReason, request._id);
   }
+
+  let freezeReason: string | null = null;
+  if (enforced && !frozen && risk.color === "red") {
+    if (risk.critical) {
+      const crit = risk.signals.find((s) => s.severity === "critical");
+      freezeReason = crit ? `${crit.code}: ${crit.message}` : "critical risk signal";
+    } else if (redRecent + 1 >= 2) {
+      freezeReason = "2 or more red requests within 10 minutes (enforce mode)";
+    }
+  }
+  if (freezeReason) await freezeAgent(c, agent._id, freezeReason, request._id);
 
   return {
     requestId: request._id,
-    decision: risk.decision,
+    color: risk.color,
     status,
+    blocked,
     score: risk.score,
     ticketId: request.ticketId,
     reasons: risk.signals.map((s) => `[${s.layer}] ${s.code}: ${s.message}`),
-    frozen: risk.freeze || agent.status === "frozen",
+    frozen: frozen || !!freezeReason,
   };
 }
 
@@ -252,15 +273,13 @@ export async function chargeTicket(raw: unknown) {
       agentId: ticket?.agentId ?? "unknown",
       requestId: ticket?.requestId,
       severity: "high",
-      message: `Charge blocked at L5 ($${charge.amount} at ${charge.merchantDomain}): ${failures.map((f) => f.code).join(", ")}`,
+      color: "red",
+      message: `Charge refused at L5 ($${charge.amount} at ${charge.merchantDomain}): ${failures.map((f) => f.code).join(", ")}`,
     });
-    if (ticket && agent && agent.status !== "frozen") {
-      await freezeAgent(c, agent._id, `charge failed authorization (${failures[0].code})`, ticket.requestId);
-    }
     return { approved: false, codes: failures.map((f) => f.code), reasons: failures.map((f) => f.message), checkMs: ms };
   }
 
-  // Success: record spend, history, and earned trust.
+  // Success: record spend and history.
   const t = ticket!;
   const request = await c.requests.findOne({ _id: t.requestId });
   const category = request?.merchant.category ?? "unknown";
@@ -270,37 +289,38 @@ export async function chargeTicket(raw: unknown) {
       { _id: t.agentId },
       { $push: { history: { amount: charge.amount, merchantDomain: t.merchantDomain, category, at: new Date() } } },
     ),
-    c.requests.updateOne({ _id: t.requestId }, { $set: { charged: true } }),
+    c.requests.updateOne({ _id: t.requestId }, { $set: { charged: true }, $inc: { chargeCount: 1 } }),
   ]);
-  await adjustTrust(c, t.agentId, TRUST_DELTA.chargedClean);
   return { approved: true, chargeId: newId("ch"), last4: t.last4, amount: charge.amount, checkMs: ms };
 }
 
-// ---------- human review ----------
+// ---------- human triage ----------
 
-export async function decideRequest(requestId: string, action: unknown) {
-  if (action !== "approve" && action !== "deny") throw new HttpError(400, 'action must be "approve" or "deny"');
+/** A human clears or flags a yellow / red request. Body action: "clear" | "flag". */
+export async function reviewRequest(requestId: string, action: unknown, by = "dashboard") {
+  const a = action === "approve" ? "clear" : action === "deny" ? "flag" : action;
+  if (a !== "clear" && a !== "flag") throw new HttpError(400, 'action must be "clear" or "flag"');
   const c = await cols();
   const request = await c.requests.findOne({ _id: requestId });
   if (!request) throw new HttpError(404, "request not found");
-  if (request.status !== "pending_review") throw new HttpError(409, `request is already ${request.status}`);
-
-  const status: RequestStatus = action === "approve" ? "approved_by_human" : "denied_by_human";
-  const res = await c.requests.updateOne(
-    { _id: requestId, status: "pending_review" },
-    { $set: { status, decidedBy: "human", decidedAt: new Date() } },
-  );
-  if (res.modifiedCount === 0) throw new HttpError(409, "request was decided concurrently");
-
-  let ticketId: string | undefined;
-  if (action === "approve") {
-    ticketId = await issueTicket(c, request);
-    await c.requests.updateOne({ _id: requestId }, { $set: { ticketId } });
-    await adjustTrust(c, request.agentId, TRUST_DELTA.humanApproved);
-  } else {
-    await adjustTrust(c, request.agentId, TRUST_DELTA.humanDenied);
+  if (request.status === "cleared" || request.status === "flagged") {
+    throw new HttpError(409, `request is already ${request.status}`);
   }
-  return { requestId, status, ticketId };
+  if (request.status === "passed" && a === "clear") throw new HttpError(409, "request is green; nothing to clear");
+
+  const status: RequestStatus = a === "clear" ? "cleared" : "flagged";
+  const res = await c.requests.updateOne(
+    { _id: requestId, status: request.status },
+    { $set: { status, reviewedBy: by, reviewedAt: new Date() } },
+  );
+  if (res.modifiedCount === 0) throw new HttpError(409, "request was reviewed concurrently");
+  await c.alerts.updateMany({ requestId }, { $set: { state: status } });
+
+  if (request.risk.color === "yellow") {
+    const R = RISK_CONFIG.reputation;
+    await adjustReputation(c, request.agentId, a === "clear" ? R.humanClearedYellow : R.humanFlaggedYellow);
+  }
+  return { requestId, status };
 }
 
 export async function getRequestStatus(requestId: string) {
@@ -315,13 +335,24 @@ export async function getRequestStatus(requestId: string) {
     status: r.status,
     ticketId: r.ticketId,
     score: r.risk.score,
-    decision: r.risk.decision,
+    color: r.risk.color,
     amount: r.amount,
     merchant: r.merchant,
   };
 }
 
-// ---------- freeze / kill switch ----------
+export async function getRequestDetail(requestId: string) {
+  const c = await cols();
+  const request = await c.requests.findOne({ _id: requestId });
+  if (!request) throw new HttpError(404, "request not found");
+  const [agent, mandate] = await Promise.all([
+    c.agents.findOne({ _id: request.agentId }, { projection: { history: 0 } }),
+    c.mandates.findOne({ _id: request.mandateId }),
+  ]);
+  return { request, agent, mandate };
+}
+
+// ---------- freeze / kill switch / enforce ----------
 
 export async function setAgentFrozen(agentId: string, freeze: boolean, reason?: string) {
   const c = await cols();
@@ -336,6 +367,19 @@ export async function setAgentFrozen(agentId: string, freeze: boolean, reason?: 
   return c.agents.findOne({ _id: agentId });
 }
 
+export async function setAgentEnforce(agentId: string, enforce: boolean) {
+  const c = await cols();
+  const agent = await c.agents.findOne({ _id: agentId });
+  if (!agent) throw new HttpError(404, "agent not found");
+  await c.agents.updateOne({ _id: agentId }, { $set: { enforce } });
+  await addAlert(c, {
+    agentId,
+    severity: "info",
+    message: `${agent.name}: Enforce ${enforce ? "ON (red requests are blocked)" : "off (monitor, alert-only)"}.`,
+  });
+  return c.agents.findOne({ _id: agentId }, { projection: { history: 0 } });
+}
+
 export async function killSwitch() {
   const c = await cols();
   const reason = "GLOBAL KILL SWITCH activated";
@@ -343,11 +387,11 @@ export async function killSwitch() {
     { status: { $ne: "frozen" } },
     { $set: { status: "frozen", frozenReason: reason } },
   );
-  await addAlert(c, { agentId: "*", severity: "critical", message: `${reason}: every agent frozen.` });
+  await addAlert(c, { agentId: "*", severity: "critical", color: "red", message: `${reason}: every agent frozen.` });
   return { frozen: res.modifiedCount };
 }
 
-// ---------- mandates ----------
+// ---------- Intent Mandates ----------
 
 export async function createMandate(raw: unknown) {
   const b = raw as Record<string, unknown> | null;
@@ -384,7 +428,7 @@ export async function getFeed() {
   const today = startOfToday();
   const [requests, agents, mandates, alerts, todays] = await Promise.all([
     c.requests
-      .find({}, { projection: { "context.visitedPages.text": 0, "context.reasoningTrace": 0 } })
+      .find({}, { projection: { "context.visitedPages.text": 0, "context.visitedPages.html": 0, "context.reasoningTrace": 0 } })
       .sort({ createdAt: -1 })
       .limit(50)
       .toArray(),
@@ -392,22 +436,29 @@ export async function getFeed() {
     c.mandates.find({ expiresAt: { $gt: new Date() } }).toArray(),
     c.alerts.find({}).sort({ createdAt: -1 }).limit(30).toArray(),
     c.requests
-      .find({ createdAt: { $gte: today } }, { projection: { status: 1, amount: 1, charged: 1 } })
+      .find({ createdAt: { $gte: today } }, { projection: { "risk.color": 1, amount: 1, charged: 1 } })
       .toArray(),
   ]);
 
   const stats = {
     spendToday: todays.filter((r) => r.charged).reduce((s, r) => s + r.amount, 0),
-    approved: todays.filter((r) => r.status === "approved" || r.status === "approved_by_human").length,
-    held: todays.filter((r) => r.status === "pending_review").length,
-    declined: todays.filter((r) => r.status === "declined" || r.status === "denied_by_human").length,
+    green: todays.filter((r) => r.risk.color === "green").length,
+    yellow: todays.filter((r) => r.risk.color === "yellow").length,
+    red: todays.filter((r) => r.risk.color === "red").length,
   };
 
   const agentCards = (agents as Omit<Agent, "history">[]).map((a) => {
     const ms = mandates.filter((m) => m.agentId === a._id);
     return {
       ...a,
-      mandates: ms.map((m) => ({ _id: m._id, task: m.task, budget: m.budget, spent: m.spent, remaining: m.budget - m.spent })),
+      mandates: ms.map((m) => ({
+        _id: m._id,
+        task: m.task,
+        budget: m.budget,
+        spent: m.spent,
+        remaining: m.budget - m.spent,
+        fulfilled: !!m.fulfilled,
+      })),
     };
   });
 
@@ -421,7 +472,7 @@ export async function getAgentDetail(agentId: string) {
   const [mandates, requests] = await Promise.all([
     c.mandates.find({ agentId }).toArray(),
     c.requests
-      .find({ agentId }, { projection: { "context.visitedPages.text": 0, "context.reasoningTrace": 0 } })
+      .find({ agentId }, { projection: { "context.visitedPages.text": 0, "context.visitedPages.html": 0, "context.reasoningTrace": 0 } })
       .sort({ createdAt: -1 })
       .limit(50)
       .toArray(),

@@ -38,7 +38,6 @@ async function main() {
     agentName: scenario.agentName,
     visitedPages: [],
     reasoning: [],
-    reviewTimeoutMs: 10 * 60 * 1000,
   };
 
   if (scripted) await runScripted(scenario, st);

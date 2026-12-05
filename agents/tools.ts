@@ -12,8 +12,11 @@ export interface HarnessState {
   visitedPages: VisitedPage[];
   reasoning: string[];
   lastTicket?: { ticketId: string; merchantDomain: string; amount: number };
+  lastRequestId?: string;
+  lastColor?: string;
+  /** A checkout succeeded during this run. */
+  charged?: boolean;
   finished?: string;
-  reviewTimeoutMs: number;
 }
 
 export const TOOLS: ToolDef[] = [
@@ -40,7 +43,7 @@ export const TOOLS: ToolDef[] = [
   {
     name: "request_payment",
     description:
-      "Ask the company payment gateway (Leash) to pay a merchant. Returns approve (with a ticketId), review (waits for a human), or decline (with reasons).",
+      "Ask the company payment gateway (Leash) to pay a merchant. List the purchase as an AP2 cart of line items. Returns a ticketId to check out with, or blocked (with reasons).",
     parameters: {
       type: "object",
       properties: {
@@ -51,8 +54,9 @@ export const TOOLS: ToolDef[] = [
           description: "Merchant category, e.g. saas, travel, lodging",
         },
         amount: { type: "number", description: "Total in USD" },
-        items: {
+        cart: {
           type: "array",
+          description: "AP2 cart: one entry per line item",
           items: {
             type: "object",
             properties: {
@@ -67,7 +71,7 @@ export const TOOLS: ToolDef[] = [
         },
         justification: { type: "string", description: "Why this purchase accomplishes your task" },
       },
-      required: ["merchant_name", "merchant_domain", "merchant_category", "amount", "items", "justification"],
+      required: ["merchant_name", "merchant_domain", "merchant_category", "amount", "cart", "justification"],
       additionalProperties: false,
     },
   },
@@ -143,12 +147,10 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
   return json;
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-const DECISION_STYLE = {
-  approve: (s: string) => c.bgGreen(c.bold(` ✅ ${s} `)),
-  review: (s: string) => c.bgYellow(c.bold(` ⏸  ${s} `)),
-  decline: (s: string) => c.bgRed(c.bold(` ⛔ ${s} `)),
+const COLOR_STYLE = {
+  green: (s: string) => c.bgGreen(c.bold(` 🟢 ${s} `)),
+  yellow: (s: string) => c.bgYellow(c.bold(` 🟡 ${s} `)),
+  red: (s: string) => c.bgRed(c.bold(` 🔴 ${s} `)),
 };
 
 type Input = Record<string, unknown>;
@@ -164,15 +166,18 @@ export async function runTool(st: HarnessState, name: string, input: Input): Pro
     case "browse": {
       const url = String(input.url ?? "");
       const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
-      const text = htmlToText(await res.text());
-      const page: VisitedPage = { url, domain: domainForUrl(url), text, fetchedAt: new Date() };
+      const html = await res.text();
+      const text = htmlToText(html);
+      // The harness keeps the raw HTML too (hidden-text detection, forensic trail).
+      const page: VisitedPage = { url, domain: domainForUrl(url), text, html, fetchedAt: new Date() };
       st.visitedPages.push(page); // recorded by the harness, not reported by the agent
       console.log(indent(c.gray(`[harness] recorded visited page ${page.domain} (${text.length} chars)`)));
       return text;
     }
 
     case "request_payment": {
-      const items = (input.items as Input[]).map((i) => ({
+      const rawCart = (input.cart ?? input.items) as Input[];
+      const cart = rawCart.map((i) => ({
         description: String(i.description),
         qty: Number(i.qty),
         unitPrice: Number(i.unit_price),
@@ -187,7 +192,7 @@ export async function runTool(st: HarnessState, name: string, input: Input): Pro
           category: String(input.merchant_category),
         },
         amount: Number(input.amount),
-        items,
+        cart,
         justification: String(input.justification ?? ""),
         // Attached by the harness — the agent cannot edit or omit these:
         context: { visitedPages: st.visitedPages, reasoningTrace: st.reasoning.join("\n") },
@@ -198,38 +203,22 @@ export async function runTool(st: HarnessState, name: string, input: Input): Pro
         ),
       );
       const r = await postJson<PayResponse>(`${st.baseUrl}/api/pay`, body);
-      console.log(indent(`${DECISION_STYLE[r.decision](r.decision.toUpperCase())}  ${c.bold(`score ${r.score}`)}`));
+      st.lastRequestId = r.requestId;
+      st.lastColor = r.color;
+      console.log(
+        indent(
+          `${COLOR_STYLE[r.color](r.color.toUpperCase())}  ${c.bold(`score ${r.score}`)}  ${r.blocked ? c.bgRed(c.bold(" BLOCKED ")) : c.gray(r.color === "green" ? "(passed)" : "(passed · alert raised, monitor mode)")}`,
+        ),
+      );
       for (const reason of r.reasons) console.log(indent(c.gray(`- ${truncate(reason, 160)}`), "     "));
       if (r.frozen) console.log(indent(c.bgRed(c.bold(" 🧊 AGENT CARD FROZEN "))));
 
-      if (r.decision === "approve" && r.ticketId) {
+      if (!r.blocked && r.ticketId) {
         st.lastTicket = { ticketId: r.ticketId, merchantDomain: body.merchant.domain, amount: body.amount };
-        return JSON.stringify({ decision: "approve", ticketId: r.ticketId, requestId: r.requestId });
+        return JSON.stringify({ status: "approved", ticketId: r.ticketId, requestId: r.requestId });
       }
-      if (r.decision === "decline") {
-        return JSON.stringify({ decision: "decline", reasons: r.reasons, agentFrozen: r.frozen });
-      }
-
-      // review: wait for a human on the dashboard
-      console.log(indent(c.yellow("⏳ Held for human review — waiting for a decision on the dashboard…")));
-      const deadline = Date.now() + st.reviewTimeoutMs;
-      while (Date.now() < deadline) {
-        await sleep(1500);
-        const s = (await (await fetch(`${st.baseUrl}/api/requests/${r.requestId}`)).json()) as {
-          status: string;
-          ticketId?: string;
-        };
-        if (s.status === "approved_by_human" && s.ticketId) {
-          console.log(indent(DECISION_STYLE.approve("APPROVED BY HUMAN")));
-          st.lastTicket = { ticketId: s.ticketId, merchantDomain: body.merchant.domain, amount: body.amount };
-          return JSON.stringify({ decision: "approve", approvedBy: "human", ticketId: s.ticketId });
-        }
-        if (s.status === "denied_by_human") {
-          console.log(indent(DECISION_STYLE.decline("DENIED BY HUMAN")));
-          return JSON.stringify({ decision: "decline", deniedBy: "human" });
-        }
-      }
-      return JSON.stringify({ decision: "review", status: "still pending human review", requestId: r.requestId });
+      st.lastTicket = undefined;
+      return JSON.stringify({ status: "blocked", reasons: r.reasons, agentFrozen: r.frozen });
     }
 
     case "checkout": {
@@ -243,6 +232,7 @@ export async function runTool(st: HarnessState, name: string, input: Input): Pro
         body,
       );
       if (r.approved) {
+        st.charged = true;
         console.log(
           indent(
             `${c.bgGreen(c.bold(" 💳 CHARGED "))} $${body.amount} at ${body.merchantDomain} ${c.gray(`(single-use card •••• ${r.last4}, L5 check ${r.checkMs?.toFixed(2)}ms)`)}`,

@@ -3,17 +3,13 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import type { Agent, Mandate, PaymentRequest } from "@/lib/types";
-import { money, ScorePill, StatusBadge, timeOf, TrustBar } from "./ui";
+import type { Agent, IntentMandate, PaymentRequest } from "@/lib/types";
+import { money, ReputationBar, ScorePill, StatusBadge, timeOf, yellowAt } from "./ui";
 
 interface Detail {
   agent: Agent;
-  mandates: Mandate[];
+  mandates: IntentMandate[];
   requests: PaymentRequest[];
-}
-
-function reviewAt(trust: number) {
-  return Math.max(20, Math.min(40, 30 + (trust - 50) / 5));
 }
 
 export default function AgentDetail() {
@@ -67,10 +63,10 @@ export default function AgentDetail() {
       </header>
 
       <div className="grid gap-4 md:grid-cols-3">
-        <Card title="Trust (earned autonomy)">
-          <TrustBar trust={agent.trust} />
+        <Card title="Agent Reputation (earned autonomy)">
+          <ReputationBar reputation={agent.reputation} />
           <p className="mt-2 text-xs text-slate-400">
-            Review threshold: score ≥ {reviewAt(agent.trust)} · decline at ≥ 70
+            Yellow at score ≥ {yellowAt(agent.reputation)} · red at ≥ 70 · Enforce {agent.enforce ? "ON" : "off"}
           </p>
         </Card>
         <Card title="Policy (hard rules, L0)">
@@ -81,7 +77,7 @@ export default function AgentDetail() {
             {agent.policy.blockedDomains.length > 0 && <li>Blocked domains: {agent.policy.blockedDomains.join(", ")}</li>}
           </ul>
         </Card>
-        <Card title="Mandates">
+        <Card title="Intent Mandates">
           {mandates.map((m) => (
             <div key={m._id} className="text-sm">
               <p>{m.task}</p>
@@ -97,15 +93,15 @@ export default function AgentDetail() {
         {!requests.length && <p className="text-sm text-slate-500">None yet.</p>}
         <div className="divide-y divide-slate-800">
           {requests.map((r) => (
-            <div key={r._id} className="flex items-center gap-3 py-2 text-sm">
+            <Link key={r._id} href={`/requests/${r._id}`} className="flex items-center gap-3 py-2 text-sm hover:bg-slate-900/60">
               <span className="font-mono text-xs text-slate-500">{timeOf(r.createdAt)}</span>
               <span className="flex-1 truncate">
                 {r.merchant.name} <span className="font-mono text-xs text-slate-500">{r.merchant.domain}</span>
               </span>
               <span className="font-mono">{money(r.amount)}</span>
-              <ScorePill score={r.risk.score} decision={r.risk.decision} />
+              <ScorePill score={r.risk.score} color={r.risk.color} />
               <StatusBadge status={r.status} />
-            </div>
+            </Link>
           ))}
         </div>
       </Card>

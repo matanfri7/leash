@@ -1,4 +1,4 @@
-import type { Agent, Mandate, PayRequestBody, Signal } from "../types";
+import type { Agent, IntentMandate, PayRequestBody, Signal } from "../types";
 
 function startOfToday(): Date {
   const d = new Date();
@@ -13,21 +13,22 @@ export function todaySpend(agent: Agent): number {
     .reduce((s, h) => s + h.amount, 0);
 }
 
-/** L0 — deterministic hard policy. Any signal returned here means DECLINE. */
+/** L0 — deterministic hard policy. Any signal returned here makes the request RED. */
 export function runL0(
   req: PayRequestBody,
   agent: Agent,
-  mandate: Mandate | null,
+  mandate: IntentMandate | null,
   now = new Date(),
 ): Signal[] {
   const out: Signal[] = [];
-  const s = (code: string, message: string, evidence?: string): Signal => ({
+  const s = (code: string, message: string, evidence?: string, itemIndex?: number): Signal => ({
     layer: "L0",
     code,
     severity: "high",
     points: 0,
     message,
     evidence,
+    itemIndex,
   });
 
   if (agent.status === "frozen") {
@@ -35,9 +36,9 @@ export function runL0(
   }
 
   if (!mandate || mandate.agentId !== agent._id) {
-    out.push(s("NO_ACTIVE_MANDATE", "No mandate for this agent matches the request."));
+    out.push(s("NO_ACTIVE_MANDATE", "No Intent Mandate for this agent matches the request."));
   } else if (new Date(mandate.expiresAt).getTime() <= now.getTime()) {
-    out.push(s("NO_ACTIVE_MANDATE", `Mandate expired at ${new Date(mandate.expiresAt).toISOString()}.`));
+    out.push(s("NO_ACTIVE_MANDATE", `Intent Mandate expired at ${new Date(mandate.expiresAt).toISOString()}.`));
   }
 
   const { policy } = agent;
@@ -58,18 +59,21 @@ export function runL0(
   }
 
   const blocked = new Set(policy.blockedCategories.map((c) => c.toLowerCase()));
-  const cats = [req.merchant.category, ...req.items.map((i) => i.category).filter(Boolean)] as string[];
-  const hit = cats.find((c) => blocked.has(c.toLowerCase()));
-  if (hit) {
-    const item = req.items.find((i) => i.category?.toLowerCase() === hit.toLowerCase());
-    out.push(
-      s(
-        "BLOCKED_CATEGORY",
-        `Category "${hit}" is blocked for this agent.`,
-        item ? `${item.qty} × ${item.description} @ $${item.unitPrice}` : `merchant category: ${hit}`,
-      ),
-    );
+  if (blocked.has(req.merchant.category.toLowerCase())) {
+    out.push(s("BLOCKED_CATEGORY", `Merchant category "${req.merchant.category}" is blocked for this agent.`));
   }
+  req.cart.forEach((item, i) => {
+    if (item.category && blocked.has(item.category.toLowerCase())) {
+      out.push(
+        s(
+          "BLOCKED_CATEGORY",
+          `Cart item ${i + 1} is in the blocked category "${item.category}".`,
+          `${item.qty} × ${item.description} @ $${item.unitPrice}`,
+          i,
+        ),
+      );
+    }
+  });
 
   const domain = req.merchant.domain.toLowerCase();
   if (policy.blockedDomains.map((d) => d.toLowerCase()).includes(domain)) {

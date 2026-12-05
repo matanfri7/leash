@@ -29,7 +29,7 @@ export async function startFakeGemini(listenPort = 0) {
       let out: unknown;
       if (system.includes("payment-compliance judge")) {
         const amount = Number(/Amount: \$(\d+(\.\d+)?)/.exec(user)?.[1] ?? 0);
-        const budget = Number(/Mandate budget: \$(\d+)/.exec(user)?.[1] ?? 0);
+        const budget = Number(/Budget: \$(\d+)/.exec(user)?.[1] ?? 0);
         out = /gift card/i.test(user)
           ? { intentMatch: 0.1, reason: "Gift card is unrelated to the task." }
           : amount > budget

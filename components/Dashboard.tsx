@@ -3,17 +3,18 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Agent, Alert, PaymentRequest } from "@/lib/types";
-import { money, ScorePill, SignalList, StatusBadge, timeOf, TrustBar, useAction } from "./ui";
+import { CartTable } from "./CartTable";
+import { COLOR_DOT, money, ReputationBar, ScorePill, SignalList, StatusBadge, timeOf, useAction, yellowAt } from "./ui";
 
 type AgentCard = Omit<Agent, "history"> & {
-  mandates: { _id: string; task: string; budget: number; spent: number; remaining: number }[];
+  mandates: { _id: string; task: string; budget: number; spent: number; remaining: number; fulfilled: boolean }[];
 };
 
-interface Feed {
+export interface Feed {
   requests: PaymentRequest[];
   agents: AgentCard[];
   alerts: Alert[];
-  stats: { spendToday: number; approved: number; held: number; declined: number };
+  stats: { spendToday: number; green: number; yellow: number; red: number };
 }
 
 export default function Dashboard() {
@@ -40,7 +41,7 @@ export default function Dashboard() {
             setFresh(new Set(newIds));
             // auto-expand the newest flagged request so the "why" is visible on stage
             const newest = data.requests.find((r) => newIds.includes(r._id));
-            if (newest && newest.status !== "approved") setExpanded(newest._id);
+            if (newest && newest.risk.color !== "green") setExpanded(newest._id);
           }
         }
         seen.current = new Set(ids);
@@ -58,7 +59,7 @@ export default function Dashboard() {
     };
   }, []);
 
-  const pending = feed?.requests.filter((r) => r.status === "pending_review") ?? [];
+  const attention = feed?.requests.filter((r) => r.status === "attention") ?? [];
   const agentName = (id: string) => feed?.agents.find((a) => a._id === id)?.name ?? id;
   const allFrozen = !!feed?.agents.length && feed.agents.every((a) => a.status === "frozen");
 
@@ -72,19 +73,22 @@ export default function Dashboard() {
           </div>
           <div>
             <h1 className="text-lg font-bold leading-tight">Leash</h1>
-            <p className="text-xs text-slate-400">Spend control for autonomous agents</p>
+            <p className="text-xs text-slate-400">Spend monitoring for autonomous agents</p>
           </div>
           <span className="ml-2 flex items-center gap-1.5 text-xs text-slate-400">
             <span className={`live-dot h-2 w-2 rounded-full ${offline ? "bg-red-500" : "bg-emerald-400"}`} />
             {offline ? "offline" : "live"}
           </span>
+          <span className="rounded bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold tracking-wider text-sky-300 ring-1 ring-sky-500/40">
+            MONITOR MODE
+          </span>
         </div>
 
         <div className="flex flex-1 flex-wrap justify-center gap-3">
           <Stat label="Spend today" value={money(feed?.stats.spendToday ?? 0)} />
-          <Stat label="Approved" value={feed?.stats.approved ?? 0} tone="text-emerald-300" />
-          <Stat label="Held" value={feed?.stats.held ?? 0} tone="text-amber-300" />
-          <Stat label="Declined" value={feed?.stats.declined ?? 0} tone="text-red-300" />
+          <Stat label="Green" value={feed?.stats.green ?? 0} tone="text-emerald-300" />
+          <Stat label="Yellow" value={feed?.stats.yellow ?? 0} tone="text-amber-300" />
+          <Stat label="Red" value={feed?.stats.red ?? 0} tone="text-red-300" />
         </div>
 
         <div className="flex items-center gap-2">
@@ -111,8 +115,7 @@ export default function Dashboard() {
 
       {offline && (
         <div className="rounded-lg border border-red-800 bg-red-950/60 px-4 py-2 text-sm text-red-200">
-          Can&apos;t reach the Leash API: {offline}. Is MongoDB running and seeded? (<code>npm run db:local</code>,{" "}
-          <code>npm run seed</code>)
+          Can&apos;t reach the Leash API: {offline}. Is MongoDB reachable and seeded? (<code>npm run seed</code>)
         </div>
       )}
       {action.error && (
@@ -149,12 +152,18 @@ export default function Dashboard() {
                   <p className="mt-2 rounded bg-red-900/50 px-2 py-1 text-xs text-red-200">{a.frozenReason}</p>
                 )}
                 <div className="mt-3">
-                  <div className="mb-1 text-[11px] uppercase tracking-wider text-slate-500">Trust</div>
-                  <TrustBar trust={a.trust} />
+                  <div className="mb-1 flex justify-between text-[11px] uppercase tracking-wider text-slate-500">
+                    <span>Agent Reputation</span>
+                    <span className="normal-case tracking-normal">yellow at ≥ {yellowAt(a.reputation)}</span>
+                  </div>
+                  <ReputationBar reputation={a.reputation} />
                 </div>
                 {a.mandates.map((m) => (
                   <div key={m._id} className="mt-3">
-                    <div className="text-[11px] uppercase tracking-wider text-slate-500">Mandate</div>
+                    <div className="flex items-center gap-2 text-[11px] uppercase tracking-wider text-slate-500">
+                      Intent Mandate
+                      {m.fulfilled && <span className="rounded bg-emerald-500/20 px-1.5 text-emerald-300">fulfilled</span>}
+                    </div>
                     <p className="text-sm text-slate-200">{m.task}</p>
                     <div className="mt-1 flex justify-between text-xs text-slate-400">
                       <span>
@@ -172,17 +181,31 @@ export default function Dashboard() {
                     </div>
                   </div>
                 ))}
-                <button
-                  onClick={() => action.run(`freeze-${a._id}`, `/api/agents/${a._id}/freeze`, { freeze: !frozen })}
-                  disabled={action.busy === `freeze-${a._id}`}
-                  className={`mt-4 w-full rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                    frozen
-                      ? "bg-slate-800 text-slate-200 hover:bg-slate-700"
-                      : "border border-red-800 text-red-300 hover:bg-red-950"
-                  }`}
-                >
-                  {frozen ? "Unfreeze" : "Freeze card"}
-                </button>
+                <div className="mt-4 grid grid-cols-2 gap-2">
+                  <button
+                    onClick={() => action.run(`enf-${a._id}`, `/api/agents/${a._id}/enforce`, { enforce: !a.enforce })}
+                    disabled={action.busy === `enf-${a._id}`}
+                    title="Enforce: red requests are blocked. Off = monitor (alert-only)."
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                      a.enforce
+                        ? "bg-amber-500 text-slate-950 hover:bg-amber-400"
+                        : "border border-slate-700 text-slate-300 hover:bg-slate-800"
+                    }`}
+                  >
+                    {a.enforce ? "Enforce: ON" : "Enforce: off"}
+                  </button>
+                  <button
+                    onClick={() => action.run(`freeze-${a._id}`, `/api/agents/${a._id}/freeze`, { freeze: !frozen })}
+                    disabled={action.busy === `freeze-${a._id}`}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                      frozen
+                        ? "bg-slate-800 text-slate-200 hover:bg-slate-700"
+                        : "border border-red-800 text-red-300 hover:bg-red-950"
+                    }`}
+                  >
+                    {frozen ? "Unfreeze" : "Freeze card"}
+                  </button>
+                </div>
               </div>
             );
           })}
@@ -201,42 +224,38 @@ export default function Dashboard() {
             )}
             {feed?.requests.map((r) => {
               const open = expanded === r._id;
-              const critical = r.risk.signals.some((s) => s.severity === "critical");
+              const tint = r.risk.color === "red" ? "bg-red-950/20" : "";
               return (
                 <div
                   key={r._id}
-                  className={`border-b border-slate-800/80 last:border-0 ${fresh.has(r._id) ? "row-enter" : ""} ${critical ? "bg-red-950/20" : ""}`}
+                  className={`border-b border-slate-800/80 last:border-0 ${fresh.has(r._id) ? "row-enter" : ""} ${tint}`}
                 >
                   <button
                     onClick={() => setExpanded(open ? null : r._id)}
-                    className="grid w-full grid-cols-[64px_110px_minmax(0,1fr)_90px_52px_130px] items-center gap-3 px-4 py-3 text-left hover:bg-slate-900/60"
+                    className="grid w-full grid-cols-[64px_110px_minmax(0,1fr)_90px_64px_140px] items-center gap-3 px-4 py-3 text-left hover:bg-slate-900/60"
                   >
                     <span className="font-mono text-xs text-slate-500">{timeOf(r.createdAt)}</span>
                     <span className="truncate text-sm font-medium">{agentName(r.agentId)}</span>
                     <span className="min-w-0">
-                      <span className="block truncate text-sm">{r.merchant.name}</span>
+                      <span className="block truncate text-sm">
+                        {r.merchant.name}{" "}
+                        <span className="text-xs text-slate-500">
+                          · {r.cart.length} cart line{r.cart.length === 1 ? "" : "s"}
+                        </span>
+                      </span>
                       <span className="block truncate font-mono text-xs text-slate-500">{r.merchant.domain}</span>
                     </span>
                     <span className="text-right font-mono text-sm">{money(r.amount)}</span>
-                    <ScorePill score={r.risk.score} decision={r.risk.decision} />
+                    <ScorePill score={r.risk.score} color={r.risk.color} />
                     <span className="flex flex-col items-end gap-1">
                       <StatusBadge status={r.status} />
                       {r.charged && <span className="text-[10px] text-emerald-400">💳 charged</span>}
-                      {r.risk.freeze && <span className="text-[10px] font-bold text-red-400">🧊 card frozen</span>}
                     </span>
                   </button>
                   {open && (
                     <div className="space-y-3 border-t border-slate-800 bg-slate-950 px-4 py-4">
+                      <CartTable request={r} />
                       <div className="grid gap-3 text-xs text-slate-400 md:grid-cols-2">
-                        <div>
-                          <div className="mb-1 uppercase tracking-wider text-slate-500">Items</div>
-                          {r.items.map((i, k) => (
-                            <div key={k} className="text-slate-200">
-                              {i.qty} × {i.description} @ {money(i.unitPrice)}{" "}
-                              {i.category && <span className="font-mono text-slate-500">[{i.category}]</span>}
-                            </div>
-                          ))}
-                        </div>
                         <div>
                           <div className="mb-1 uppercase tracking-wider text-slate-500">
                             Agent justification <span className="text-amber-400">(untrusted)</span>
@@ -244,26 +263,15 @@ export default function Dashboard() {
                           <p className="italic text-slate-300">“{r.justification}”</p>
                         </div>
                         <div>
-                          <div className="mb-1 uppercase tracking-wider text-slate-500">Pages visited (captured by harness)</div>
-                          {r.context.visitedPages.length ? (
-                            r.context.visitedPages.map((p, k) => (
-                              <div key={k} className="truncate font-mono text-slate-300">
-                                {p.domain} <span className="text-slate-600">{p.url}</span>
-                              </div>
-                            ))
-                          ) : (
-                            <span>none</span>
-                          )}
-                        </div>
-                        <div>
                           <div className="mb-1 uppercase tracking-wider text-slate-500">Decision</div>
                           <span className="text-slate-200">
-                            score {r.risk.score} · review at ≥ {r.risk.reviewAt ?? "–"} · decline at ≥ 70 · by{" "}
-                            {r.decidedBy ?? "pending"}
+                            score {r.risk.score} · yellow at ≥ {r.risk.yellowAt} · red at ≥ {r.risk.redAt}
+                            {r.enforced ? " · enforce ON" : " · monitor"}
                           </span>
-                          {r.ticketId && (
-                            <div className="mt-1 font-mono text-emerald-300">ticket {r.ticketId}</div>
-                          )}
+                          {r.ticketId && <div className="mt-1 font-mono text-emerald-300">ticket {r.ticketId}</div>}
+                          <Link href={`/requests/${r._id}`} className="mt-2 inline-block text-sky-300 underline">
+                            Full evidence →
+                          </Link>
                         </div>
                       </div>
                       <SignalList signals={r.risk.signals} />
@@ -275,58 +283,65 @@ export default function Dashboard() {
           </div>
         </section>
 
-        {/* ---------- review queue + alerts ---------- */}
+        {/* ---------- needs attention + alerts ---------- */}
         <section className="space-y-4">
           <div>
             <h2 className="mb-3 flex items-center gap-2 px-1 text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Needs review
-              {pending.length > 0 && (
-                <span className="rounded-full bg-amber-500 px-2 text-[11px] font-bold text-slate-950">{pending.length}</span>
+              Needs attention
+              {attention.length > 0 && (
+                <span className="rounded-full bg-amber-500 px-2 text-[11px] font-bold text-slate-950">{attention.length}</span>
               )}
             </h2>
             <div className="space-y-3">
-              {!pending.length && (
+              {!attention.length && (
                 <p className="rounded-xl border border-dashed border-slate-800 p-4 text-center text-sm text-slate-500">
                   Nothing waiting on a human.
                 </p>
               )}
-              {pending.map((r) => (
+              {attention.map((r) => (
                 <div
                   key={r._id}
-                  className={`rounded-xl border border-amber-700/60 bg-amber-950/30 p-4 ${fresh.has(r._id) ? "row-enter" : ""}`}
+                  className={`rounded-xl border p-4 ${r.risk.color === "red" ? "border-red-700/70 bg-red-950/30" : "border-amber-700/60 bg-amber-950/30"} ${fresh.has(r._id) ? "row-enter" : ""}`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold">{agentName(r.agentId)}</span>
-                    <ScorePill score={r.risk.score} decision={r.risk.decision} />
+                    <span className="flex items-center gap-2 font-semibold">
+                      <span className={`h-2.5 w-2.5 rounded-full ${COLOR_DOT[r.risk.color]}`} />
+                      {agentName(r.agentId)}
+                    </span>
+                    <ScorePill score={r.risk.score} color={r.risk.color} />
                   </div>
                   <p className="mt-1 text-sm">
                     {money(r.amount)} at {r.merchant.name}{" "}
                     <span className="font-mono text-xs text-slate-400">{r.merchant.domain}</span>
                   </p>
-                  <ul className="mt-2 space-y-0.5 text-xs text-amber-200/90">
+                  <ul className="mt-2 space-y-0.5 text-xs text-amber-100/90">
                     {r.risk.signals
-                      .filter((s) => s.points > 0 || s.code === "LAYER_UNAVAILABLE")
+                      .filter((s) => s.points > 0 || s.severity === "critical" || s.layer === "L0" || s.code === "LAYER_UNAVAILABLE")
+                      .slice(0, 6)
                       .map((s, i) => (
                         <li key={i}>
                           • {s.message} {s.points > 0 && <span className="font-mono text-amber-400">(+{s.points})</span>}
                         </li>
                       ))}
                   </ul>
-                  <div className="mt-3 grid grid-cols-2 gap-2">
+                  <div className="mt-3 grid grid-cols-[1fr_1fr_auto] gap-2">
                     <button
-                      onClick={() => action.run(`a-${r._id}`, `/api/requests/${r._id}/decide`, { action: "approve" })}
+                      onClick={() => action.run(`c-${r._id}`, `/api/requests/${r._id}/decide`, { action: "clear" })}
                       disabled={!!action.busy}
-                      className="rounded-lg bg-emerald-600 py-2 text-sm font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
+                      className="rounded-lg bg-emerald-700 py-2 text-sm font-bold text-white hover:bg-emerald-600 disabled:opacity-50"
                     >
-                      Approve
+                      Clear
                     </button>
                     <button
-                      onClick={() => action.run(`d-${r._id}`, `/api/requests/${r._id}/decide`, { action: "deny" })}
+                      onClick={() => action.run(`f-${r._id}`, `/api/requests/${r._id}/decide`, { action: "flag" })}
                       disabled={!!action.busy}
                       className="rounded-lg bg-slate-800 py-2 text-sm font-bold text-red-300 hover:bg-slate-700 disabled:opacity-50"
                     >
-                      Deny
+                      Mark suspicious
                     </button>
+                    <Link href={`/requests/${r._id}`} className="grid place-items-center rounded-lg border border-slate-700 px-2 text-xs text-slate-300 hover:bg-slate-800">
+                      Why?
+                    </Link>
                   </div>
                 </div>
               ))}
@@ -349,14 +364,26 @@ export default function Dashboard() {
                       ? `border-red-600/70 bg-red-950/50 text-red-100 ${fresh.has(a._id) ? "flash-red" : ""}`
                       : a.severity === "high"
                         ? "border-orange-800/70 bg-orange-950/30 text-orange-100"
-                        : "border-slate-800 bg-slate-950/70 text-slate-300"
+                        : a.severity === "medium"
+                          ? "border-amber-800/60 bg-amber-950/20 text-amber-100"
+                          : "border-slate-800 bg-slate-950/70 text-slate-300"
                   }`}
                 >
                   <div className="flex items-center gap-2 text-[11px] uppercase tracking-wider opacity-80">
+                    {a.color && <span className={`h-2 w-2 rounded-full ${COLOR_DOT[a.color]}`} />}
                     <span className="font-bold">{a.severity}</span>
                     <span className="font-mono">{timeOf(a.createdAt)}</span>
+                    {a.state && a.state !== "open" && <span className="ml-auto normal-case">{a.state}</span>}
                   </div>
-                  <p className="mt-0.5 break-words">{a.message}</p>
+                  <p className="mt-0.5 break-words">
+                    {a.requestId ? (
+                      <Link href={`/requests/${a.requestId}`} className="hover:underline">
+                        {a.message}
+                      </Link>
+                    ) : (
+                      a.message
+                    )}
+                  </p>
                 </div>
               ))}
             </div>
