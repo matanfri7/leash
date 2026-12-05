@@ -1,6 +1,15 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   INITIAL_AGENTS,
   SEED_PURCHASES,
@@ -65,6 +74,8 @@ type BoContextValue = {
   closeConnectProtect: () => void;
   /** Resolve a held demo purchase (Approve / Deny in Needs you) */
   resolvePurchase: (id: string, next: "approved" | "declined") => void;
+  /** Realistic day spend (not lifetime mandate totals) */
+  spendToday: number;
 };
 
 const BoContext = createContext<BoContextValue | null>(null);
@@ -80,6 +91,8 @@ const MERCHANTS = [
   "hubspot.com",
 ];
 
+const DEPT_ORDER: DeptId[] = ["marketing", "finance", "hr", "it", "ops"];
+
 export function BoProvider({ children }: { children: ReactNode }) {
   const [agents, setAgents] = useState<FleetAgent[]>(INITIAL_AGENTS);
   const [purchases, setPurchases] = useState<Purchase[]>(SEED_PURCHASES);
@@ -91,25 +104,37 @@ export function BoProvider({ children }: { children: ReactNode }) {
   const [protectModal, setProtectModal] = useState<ProtectModalState>(null);
   const [manageConnectorId, setManageConnectorId] = useState<string | null>(null);
   const [connectProtectId, setConnectProtectId] = useState<string | null>(null);
+  /** Mid-morning baseline; ticks slowly so Today stays realistic (~low thousands) */
+  const [spendToday, setSpendToday] = useState(1680);
+  const deptTickRef = useRef(0);
 
-  // Live spend + purchase registry + light agent drift
+  // Dept-paced spend: one department per tick, small dollar adds
   useEffect(() => {
     const t = setInterval(() => {
-      setAgents((prev) => {
-        const next = prev.map((n) => {
-          if (!(n.protected && n.status === "active" && n.tickRate > 0)) return n;
-          const add = n.tickRate * (0.35 + Math.random());
-          const spent = Math.min(n.budget * 0.98, n.spent + add);
-          return { ...n, spent: Math.round(spent) };
-        });
+      const dept = DEPT_ORDER[deptTickRef.current % DEPT_ORDER.length]!;
+      deptTickRef.current += 1;
 
-        const active = next.filter((a) => a.protected && a.status === "active");
-        if (active.length && Math.random() > 0.45) {
+      setAgents((prev) => {
+        let dayAdd = 0;
+        const next = prev.map((n) => {
+          if (!(n.deptId === dept && n.protected && n.status === "active" && n.tickRate > 0)) return n;
+          const add = Math.max(0.5, n.tickRate * (0.5 + Math.random() * 0.8));
+          dayAdd += add;
+          const spent = Math.min(n.budget * 0.98, n.spent + add);
+          return { ...n, spent: Math.round(spent * 10) / 10 };
+        });
+        if (dayAdd > 0) {
+          setSpendToday((s) => Math.round((s + dayAdd) * 10) / 10);
+        }
+
+        // Sparse purchase events (~18% of ticks)
+        const active = next.filter((a) => a.deptId === dept && a.protected && a.status === "active");
+        if (active.length && Math.random() > 0.82) {
           const agent = active[Math.floor(Math.random() * active.length)]!;
-          const amount = Math.round(40 + Math.random() * 480);
+          const amount = Math.round(12 + Math.random() * 90);
           const roll = Math.random();
           const status: Purchase["status"] =
-            roll > 0.97 ? "declined" : roll > 0.9 ? "held" : "approved";
+            roll > 0.96 ? "declined" : roll > 0.88 ? "held" : "approved";
           const row: Purchase = {
             id: `p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             agentId: agent.id,
@@ -119,11 +144,12 @@ export function BoProvider({ children }: { children: ReactNode }) {
             at: Date.now(),
           };
           setPurchases((p) => [row, ...p].slice(0, 40));
+          if (status === "approved") setSpendToday((s) => s + amount);
         }
 
         return next;
       });
-    }, 2400);
+    }, 5200);
     return () => clearInterval(t);
   }, []);
 
@@ -206,7 +232,13 @@ export function BoProvider({ children }: { children: ReactNode }) {
   const closeConnectProtect = useCallback(() => setConnectProtectId(null), []);
 
   const resolvePurchase = useCallback((id: string, next: "approved" | "declined") => {
-    setPurchases((prev) => prev.map((p) => (p.id === id ? { ...p, status: next } : p)));
+    setPurchases((prev) => {
+      const row = prev.find((p) => p.id === id);
+      if (row && next === "approved" && row.status === "held") {
+        setSpendToday((s) => s + row.amount);
+      }
+      return prev.map((p) => (p.id === id ? { ...p, status: next } : p));
+    });
   }, []);
 
   const value = useMemo(
@@ -242,6 +274,7 @@ export function BoProvider({ children }: { children: ReactNode }) {
       openConnectProtect,
       closeConnectProtect,
       resolvePurchase,
+      spendToday,
     }),
     [
       agents,
@@ -269,6 +302,7 @@ export function BoProvider({ children }: { children: ReactNode }) {
       openConnectProtect,
       closeConnectProtect,
       resolvePurchase,
+      spendToday,
     ],
   );
 
