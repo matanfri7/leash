@@ -15,6 +15,9 @@ const STEPS: { key: string; label: string; expected: Color }[] = [
   { key: "split", label: "Two agents split a $1,200 order", expected: "red" },
 ];
 
+const NO_DB =
+  "The risk engine can't reach MongoDB on this deployment. Add MONGODB_USER, MONGODB_PASSWORD, MONGODB_HOST and GEMINI_API_KEY to the Vercel project's Environment Variables, allow 0.0.0.0/0 in Atlas Network Access, then redeploy.";
+
 type Result = { key: string; color: Color | null; score: number | null; requestId: string | null; error?: string };
 
 /**
@@ -36,8 +39,11 @@ export default function RunDemoButton({ compact = false }: { compact?: boolean }
     try {
       const r = await fetch("/api/reset", { method: "POST" });
       if (!r.ok) throw new Error(`reset: HTTP ${r.status}`);
+      const j = (await r.json().catch(() => ({}))) as { mode?: string };
+      // /api/reset answers ok in "demo" mode when MongoDB is unreachable; the engine can't run without it
+      if (j.mode === "demo") throw new Error(NO_DB);
     } catch (e) {
-      setResults([{ key: "reset", color: null, score: null, requestId: null, error: String(e) }]);
+      setResults([{ key: "reset", color: null, score: null, requestId: null, error: e instanceof Error ? e.message : String(e) }]);
       setPhase("done");
       return;
     }
@@ -130,8 +136,12 @@ export default function RunDemoButton({ compact = false }: { compact?: boolean }
             })}
           </ol>
           {results.find((r) => r.key === "reset")?.error && (
-            <p className="mt-2 text-[11px] text-rose-700">{results[0].error}</p>
+            <p className="mt-2 text-[11px] leading-snug text-rose-700">{results[0].error}</p>
           )}
+          {(() => {
+            const firstErr = results.find((r) => r.key !== "reset" && r.error)?.error;
+            return firstErr ? <p className="mt-2 break-words text-[11px] leading-snug text-rose-700">{firstErr}</p> : null;
+          })()}
           {phase === "done" && (
             <p className="mt-2 text-[11px] text-[var(--leash-muted)]">
               {results.filter((r) => STEPS.find((s) => s.key === r.key)?.expected === r.color).length}/{STEPS.length} as
