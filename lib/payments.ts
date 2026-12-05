@@ -396,6 +396,20 @@ export async function chargeTicket(raw: unknown) {
     ),
     c.requests.updateOne({ _id: t.requestId }, { $set: { charged: true }, $inc: { chargeCount: 1 } }),
   ]);
+  // SaaS seats / licenses become company subscriptions (ALREADY_OWNED for later requests).
+  if (request && category === "saas") {
+    const agentDoc = await c.agents.findOne({ _id: t.agentId }, { projection: { departmentId: 1 } });
+    for (const item of request.cart) {
+      await c.db.collection<Subscription>("subscriptions").updateOne(
+        { domain: t.merchantDomain, product: item.description },
+        {
+          $setOnInsert: { _id: newId("sub"), vendor: request.merchant.name, domain: t.merchantDomain, product: item.description, departmentId: agentDoc?.departmentId },
+          $inc: { seats: item.qty },
+        },
+        { upsert: true },
+      );
+    }
+  }
   return { approved: true, chargeId: newId("ch"), last4: t.last4, amount: charge.amount, checkMs: ms };
 }
 

@@ -2,6 +2,7 @@ import type { Collections } from "./db";
 import { createRegularIndexes, ensureVectorIndex } from "./indexes";
 import { CATALOG, REGISTRY_BRANDS, REGISTRY_FILLERS } from "./merchants";
 import type { Agent, HistoryItem, IntentMandate, Policy, RegistryMerchant } from "./types";
+import type { Subscription } from "./risk/fleet-context";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -117,6 +118,16 @@ export function demoMandates(): IntentMandate[] {
   ];
 }
 
+/** Subscriptions / licenses the company already owns (ALREADY_OWNED). All fictional. */
+export function demoSubscriptions(): Subscription[] {
+  const renews = (days: number) => new Date(Date.now() + days * DAY);
+  return [
+    { _id: "sub-pixelforge", vendor: "PixelForge", domain: "pixelforge.test", product: "PixelForge Pro license", seats: 20, departmentId: "it", renewsAt: renews(120) },
+    { _id: "sub-brightdesk", vendor: "BrightDesk", domain: "brightdesk.test", product: "BrightDesk helpdesk agent seat", seats: 12, departmentId: "it", renewsAt: renews(45) },
+    { _id: "sub-cloudnest", vendor: "CloudNest", domain: "cloudnest.test", product: "CloudNest storage 5 TB plan", departmentId: "it", renewsAt: renews(200) },
+  ];
+}
+
 export function demoRegistry(): RegistryMerchant[] {
   const fromCatalog = CATALOG.filter((m) => m.inRegistry).map((m) => ({
     _id: m.domain,
@@ -145,10 +156,12 @@ export async function seedDemo(c: Collections) {
     c.incidents.deleteMany({}),
     c.db.collection("merchant_reputation").deleteMany({ mode: { $ne: "live" } }), // keep real lookups (24h TTL)
     c.db.collection("scam_pages").deleteMany({}),
+    c.db.collection("subscriptions").deleteMany({}),
   ]);
   await c.agents.insertMany(demoAgents());
   await c.mandates.insertMany(demoMandates());
   await c.merchants.insertMany(demoRegistry());
+  await c.db.collection<Subscription>("subscriptions").insertMany(demoSubscriptions());
   await createRegularIndexes(c);
   const vectorIndex = await ensureVectorIndex(c).catch((e) => `unavailable: ${e instanceof Error ? e.message : e}`);
 
@@ -156,6 +169,7 @@ export async function seedDemo(c: Collections) {
     agents: 3,
     mandates: demoMandates().length,
     registry: demoRegistry().length,
+    subscriptions: demoSubscriptions().length,
     vectorIndex,
   };
 }

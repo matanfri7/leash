@@ -484,6 +484,17 @@ export const CASES: Case[] = [
     input: () => base({ mandate: mandate({ fulfilled: true, fulfilledAt: new Date() }), fleet: emptyFleet() }),
   },
 
+  {
+    name: "already owned: company already has this license → +30 (yellow)",
+    expected: "yellow",
+    score: 30,
+    includes: ["ALREADY_OWNED"],
+    input: () =>
+      base({
+        fleet: fleetWith({ subscriptions: [{ _id: "sub-1", vendor: "DesignHub", domain: "designhub.test", product: "DesignHub Team seat (monthly)", seats: 10 }] }),
+      }),
+  },
+
   // ── L4 behavior ──
   { name: "L4: repeat red + velocity → yellow", expected: "yellow", includes: ["REPEAT_RED", "HIGH_VELOCITY"], input: () => base({ recent: { lastWindow: 5, redRecent: 2 } }) },
 ];

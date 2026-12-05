@@ -3,6 +3,7 @@
  *   cart fingerprint = sha256(merchant domain + normalized, sorted cart lines + amount)
  *   DUPLICATE_REQUEST      same agent + same fingerprint within 30 min → red if already charged, else +40
  *   MANDATE_ALREADY_FULFILLED  spend against an Intent Mandate already marked fulfilled → +50
+ *   ALREADY_OWNED          a cart line matches a company subscription it already has → +30
  *   CROSS_AGENT_DUPLICATE  another agent, same fingerprint (or same merchant + fuzzy-similar cart) within 24h → +40
  */
 import { createHash } from "node:crypto";
@@ -56,6 +57,7 @@ export function runL6(
   const out: Signal[] = [];
   const P = cfg.points;
   const fp = cartFingerprint(req);
+  const domain = req.merchant.domain.toLowerCase();
 
   // DUPLICATE_REQUEST: same agent, same cart fingerprint, within 30 min.
   const dup = fleet.requests.find(
@@ -86,9 +88,31 @@ export function runL6(
     });
   }
 
+  // ALREADY_OWNED: the company already has this subscription / license.
+  for (const [i, item] of req.cart.entries()) {
+    const it = tokens(item.description);
+    const owned = fleet.subscriptions.find((sub) => {
+      const pt = tokens(sub.product);
+      const overlap = it.filter((t) => pt.includes(t)).length;
+      const brand = sub.vendor.toLowerCase().replace(/[^a-z0-9]/g, "");
+      return (sub.domain === domain && overlap >= 1) || (overlap >= 2 && it.includes(brand));
+    });
+    if (owned) {
+      out.push({
+        layer: "L6",
+        code: "ALREADY_OWNED",
+        severity: "medium",
+        points: P.ALREADY_OWNED,
+        message: `The company already owns "${owned.product}" (${owned.vendor}${owned.seats ? `, ${owned.seats} seats` : ""}${owned.renewsAt ? `, renews ${new Date(owned.renewsAt).toISOString().slice(0, 10)}` : ""}).`,
+        evidence: `cart line ${i + 1}: ${item.qty} × ${item.description} ↔ subscription ${owned._id}`,
+        itemIndex: i,
+      });
+      break; // one signal per request
+    }
+  }
+
   // CROSS_AGENT_DUPLICATE: another agent bought the same cart (or a fuzzy-similar one at the same merchant) within 24h.
   const myTokens = cartTokens(req.cart);
-  const domain = req.merchant.domain.toLowerCase();
   const cross = fleet.requests
     .filter((r) => r.agentId !== agent._id && ago(fleet, r.createdAt) <= cfg.l6.crossAgentWindowHours * 60 * MIN)
     .map((r) => ({
