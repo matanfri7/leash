@@ -7,6 +7,7 @@
  *   COORDINATED_TARGETING  3+ different agents hit the same merchant within 60 min while it is
  *                   unknown or flagged → +40 (and the merchant is quarantined; see lib/payments.ts)
  *   DEPARTMENT_BUDGET  this request pushes the agent's department over its monthly budget → +30
+ *   SPEND_DRIFT     the agent's 7-day average daily spend ≥ 2× its 30-day average → +20
  */
 import type { Agent, PayRequestBody, Signal } from "../types";
 import type { FleetContext, FleetRequest } from "./fleet-context";
@@ -97,6 +98,25 @@ export function runL7(
         points: P.DEPARTMENT_BUDGET,
         message: `${dept.name} has spent ${money(spent)} of its ${money(dept.monthlyBudget)} monthly budget; this ${money(req.amount)} takes it to ${money(spent + req.amount)}.`,
         evidence: `department ${dept._id}: ${money(spent)} + ${money(req.amount)} > ${money(dept.monthlyBudget)}`,
+      });
+    }
+  }
+
+  // SPEND_DRIFT (actual charged spend from the agent's history)
+  const DAY = 1440 * MIN;
+  const within = (days: number) => agent.history.filter((h) => ago(fleet, h.at) <= days * DAY);
+  const longItems = within(cfg.l7.driftLongDays);
+  if (longItems.length >= cfg.l7.driftMinLongSamples) {
+    const shortAvg = within(cfg.l7.driftShortDays).reduce((s, h) => s + h.amount, 0) / cfg.l7.driftShortDays;
+    const longAvg = longItems.reduce((s, h) => s + h.amount, 0) / cfg.l7.driftLongDays;
+    if (longAvg > 0 && shortAvg >= cfg.l7.driftRatio * longAvg) {
+      out.push({
+        layer: "L7",
+        code: "SPEND_DRIFT",
+        severity: "low",
+        points: P.SPEND_DRIFT,
+        message: `${agent.name} is spending ${(shortAvg / longAvg).toFixed(1)}× its usual rate: ${money(Math.round(shortAvg))}/day over the last ${cfg.l7.driftShortDays} days vs ${money(Math.round(longAvg))}/day over ${cfg.l7.driftLongDays} days.`,
+        evidence: `7-day avg ${money(Math.round(shortAvg))}/day ≥ ${cfg.l7.driftRatio} × 30-day avg ${money(Math.round(longAvg))}/day`,
       });
     }
   }

@@ -22,7 +22,7 @@ Updated as each item lands (one commit per item).
 | 2 | UNRELATED_LINE_ITEM (+40) | DONE | L1 judge returns per-line relatedness (`lib/risk/l1-mandate.ts`); if the judge is down, a category rule takes over (and the request fails closed). Also added hedged Gemini calls in `lib/llm.ts` to cut 8s timeouts |
 | 3 | Agent Reputation (rename trust), deltas, bar on agent card | DONE | `Agent.reputation`; green +2, human-cleared yellow +1, human-flagged yellow −8, red −10 (`lib/payments.ts`); `ReputationBar` on each card. Landed with the monitor-mode commit (shared code path) |
 | 4 | Per-agent Enforce toggle (off by default) | DONE | `Agent.enforce`, `POST /api/agents/:id/enforce`, button on each card; red → blocked (critical → freeze). Landed with the monitor-mode commit |
-| 5 | Labeled test suite (30–40), `npm run test:risk` table | DONE | `tests/risk-suite.ts`: labeled cases including score 29/30, 69/70, reputation 0/100 thresholds, classifier 0.49/0.5 and 0.79/0.8 (with and without a pattern hit), fail-closed. Tuning: urgency words in the justification no longer count twice. Grows as later layers land; runs in CI |
+| 5 | Labeled test suite (30–40), `npm run test:risk` table | DONE | `tests/risk-suite.ts`: 40 labeled cases covering every layer, including score 29/30, 69/70, reputation 0/100 thresholds, classifier 0.49/0.5 and 0.79/0.8 (with and without a pattern hit), fail-closed. Tuning: urgency words in the justification no longer count twice. Grows as later layers land; runs in CI |
 
 ## B. L3 upgrades
 
@@ -63,7 +63,7 @@ Updated as each item lands (one commit per item).
 | 23 | PRICE_ABOVE_FLEET_HISTORY | DONE | `runL7()`: a charged request in the last 30 days at the same merchant with a similar item (token Jaccard ≥ 0.5) at a unit price ≥ 25% lower → +25, naming the agent, price and date |
 | 24 | COORDINATED_TARGETING + quarantine | DONE | `runL7()`: 3+ distinct agents at one merchant within 60 min while it is unknown (not in the registry) or flagged (red / human-flagged / already quarantined) → +40. `processPayment()` upserts `merchant_status` {status: "quarantined"} and raises an alert; shown in the Fleet view (#27). Tested live with 3 agents |
 | 25 | DEPARTMENT_BUDGET | DONE | Seeded `departments` (IT & Software, Travel & Events, Operations, each with a monthly budget and spend already booked this month); agents have `departmentId`. `runL7()`: booked spend + charged requests this month + this request > budget → +30 |
-| 26 | SPEND_DRIFT | TODO | |
+| 26 | SPEND_DRIFT | DONE | `runL7()`: from the agent's charged history, 7-day average daily spend ≥ 2× the 30-day average (needs ≥ 3 purchases in 30 days) → +20 |
 | 27 | Fleet view panel | TODO | |
 
 ## F. Governance

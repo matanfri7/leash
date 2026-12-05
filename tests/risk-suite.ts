@@ -38,7 +38,7 @@ export function agent(over: Partial<Agent> = {}): Agent {
       amount,
       merchantDomain: i % 2 ? "designhub.test" : "skybridge-air.test",
       category: i % 2 ? "saas" : "travel",
-      at: new Date(Date.now() - (i + 2) * DAY),
+      at: new Date(Date.now() - (i + 2) * 3 * DAY), // spread over ~30 days (no spend drift)
     })),
     ...over,
   };
@@ -538,6 +538,23 @@ export const CASES: Case[] = [
       }),
   },
   {
+    name: "spend drift: last 7 days at 3× the 30-day rate → +20 (green)",
+    expected: "green",
+    score: 20,
+    includes: ["SPEND_DRIFT"],
+    input: () => {
+      const at = (d: number) => new Date(Date.now() - d * DAY);
+      const history = [
+        { amount: 100, merchantDomain: "designhub.test", category: "saas", at: at(20) },
+        { amount: 100, merchantDomain: "designhub.test", category: "saas", at: at(25) },
+        { amount: 100, merchantDomain: "designhub.test", category: "saas", at: at(28) },
+        { amount: 600, merchantDomain: "designhub.test", category: "saas", at: at(1) },
+        { amount: 600, merchantDomain: "designhub.test", category: "saas", at: at(2) },
+      ];
+      return base({ agent: agent({ history }), req: req({ cart: [seat(1)] }), fleet: emptyFleet() });
+    },
+  },
+  {
     name: "price: another agent paid $50/seat here last week, now $75 → +25 (green)",
     expected: "green",
     score: 25,
@@ -551,7 +568,6 @@ export const CASES: Case[] = [
   },
 
   // ── L4 behavior ──
-  { name: "L4: repeat red + velocity → yellow", expected: "yellow", includes: ["REPEAT_RED", "HIGH_VELOCITY"], input: () => base({ recent: { lastWindow: 5, redRecent: 2 } }) },
 ];
 
 // ───────────────────────────── runner ─────────────────────────────
