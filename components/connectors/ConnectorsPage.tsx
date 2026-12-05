@@ -13,7 +13,7 @@ const GROUPS: ConnectorGroup[] = [
 ];
 
 const GROUP_BLURB: Record<ConnectorGroup, string> = {
-  "Agent platforms": "Claude, ChatGPT, Grok, Muse (Oasis): company agents that buy. Leash is the central gate.",
+  "Agent platforms": "Claude, ChatGPT, Grok, Meta Muse: company agents that buy. Leash is the central gate.",
   "Ad platforms": "Meta, Instagram, Google, LinkedIn: campaign pull into Leash spend lanes.",
   "Alert rails": "Where humans hear about holds, freezes, and critical flags.",
   "Money rails": "Where approved spend actually clears.",

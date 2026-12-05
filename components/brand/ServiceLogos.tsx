@@ -37,10 +37,11 @@ export function ServiceLogo({ kind, size = 28 }: { kind: ConnectorKind; size?: n
     case "muse":
       return (
         <svg width={s} height={s} viewBox="0 0 32 32" aria-hidden>
-          <rect width="32" height="32" rx="8" fill="#0B1F3A" />
-          <circle cx="16" cy="14" r="5.5" fill="none" stroke="#7DD3FC" strokeWidth="2" />
-          <path d="M10 23c1.8-3 4-4.5 6-4.5S20.2 20 22 23" fill="none" stroke="#F0ABFC" strokeWidth="2" strokeLinecap="round" />
-          <circle cx="16" cy="14" r="2" fill="#F0ABFC" />
+          <rect width="32" height="32" rx="8" fill="#0866FF" />
+          <path
+            d="M8.5 22.5V9.5h3.2l4.3 8.2 4.3-8.2H23.5v13h-3.1V14.2l-3.6 6.8h-1.6l-3.6-6.8v8.3H8.5z"
+            fill="#fff"
+          />
         </svg>
       );
     case "gmail":

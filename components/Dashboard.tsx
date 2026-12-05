@@ -3,19 +3,21 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { money, timeOf, useAction } from "./ui";
+import AddAgentModal from "@/components/shell/AddAgentModal";
 import { useBo } from "@/components/shell/BoContext";
-import { DEPTS, type AgentPlatform, type DeptId, type FleetAgent } from "@/lib/demo/fleet";
-
-const PLATFORM_LABEL: Record<AgentPlatform, string> = {
-  claude: "Claude",
-  chatgpt: "ChatGPT",
-  grok: "Grok",
-};
+import {
+  DEPTS,
+  PLATFORM_LABEL,
+  type AgentPlatform,
+  type DeptId,
+  type FleetAgent,
+} from "@/lib/demo/fleet";
 
 const PLATFORM_TINT: Record<AgentPlatform, string> = {
   claude: "bg-[#f5efe6] text-[#8B5E3C]",
   chatgpt: "bg-[#e8f5ef] text-[#0f9f6e]",
   grok: "bg-[#efe9ff] text-[#6d28d9]",
+  muse: "bg-[#e8f1ff] text-[#0866FF]",
 };
 
 type GroupBy = "dept" | "platform";
@@ -33,6 +35,7 @@ export default function Dashboard() {
   const [groupBy, setGroupBy] = useState<GroupBy>("dept");
   const [openDept, setOpenDept] = useState<string | null>("marketing");
   const [decideConfirm, setDecideConfirm] = useState<ConfirmDecide | null>(null);
+  const [addDeptId, setAddDeptId] = useState<DeptId | null>(null);
   const action = useAction();
 
   /** Needs you: payment holds + turn-on Protect, plain English only */
@@ -131,10 +134,17 @@ export default function Dashboard() {
 
   const groups = useMemo(() => {
     if (groupBy === "platform") {
-      return (["claude", "chatgpt", "grok"] as AgentPlatform[]).map((id) => ({
+      return (["claude", "chatgpt", "grok", "muse"] as AgentPlatform[]).map((id) => ({
         id,
         name: PLATFORM_LABEL[id],
-        color: id === "claude" ? "#8B5E3C" : id === "chatgpt" ? "#0f9f6e" : "#6d28d9",
+        color:
+          id === "claude"
+            ? "#8B5E3C"
+            : id === "chatgpt"
+              ? "#0f9f6e"
+              : id === "muse"
+                ? "#0866FF"
+                : "#6d28d9",
         agents: fleet.filter((a) => a.platform === id),
       }));
     }
@@ -301,28 +311,43 @@ export default function Dashboard() {
               <h2 className="text-sm font-semibold text-[var(--leash-navy)]">Agents</h2>
               <p className="text-xs text-[var(--leash-muted)]">Group and open Protect</p>
             </div>
-            <div className="flex rounded-[10px] bg-white p-0.5 ring-1 ring-[var(--leash-border)]">
-              {(
-                [
-                  ["dept", "Dept"],
-                  ["platform", "Platform"],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setGroupBy(id)}
-                  className={`rounded-[8px] px-2.5 py-1 text-[11px] font-medium ${
-                    groupBy === id
-                      ? "bg-[var(--leash-navy)] text-white"
-                      : "text-[var(--leash-muted)] hover:text-[var(--leash-navy)]"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setAddDeptId((openDept as DeptId) || "marketing")}
+                className="grid h-8 w-8 place-items-center rounded-full bg-[var(--leash-navy)] text-base font-bold leading-none text-white"
+                aria-label="Add agent"
+                title="Add agent"
+              >
+                +
+              </button>
+              <div className="flex rounded-[10px] bg-white p-0.5 ring-1 ring-[var(--leash-border)]">
+                {(
+                  [
+                    ["dept", "Dept"],
+                    ["platform", "Platform"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setGroupBy(id)}
+                    className={`rounded-[8px] px-2.5 py-1 text-[11px] font-medium ${
+                      groupBy === id
+                        ? "bg-[var(--leash-navy)] text-white"
+                        : "text-[var(--leash-muted)] hover:text-[var(--leash-navy)]"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
+
+          {addDeptId && (
+            <AddAgentModal deptId={addDeptId} open onClose={() => setAddDeptId(null)} />
+          )}
 
           <div className="max-h-[70vh] space-y-2 overflow-y-auto pr-1">
             {groups.map((g) => {

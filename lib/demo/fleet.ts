@@ -16,7 +16,25 @@ export type ChannelKind =
   | "notion-saas"
   | "hubspot";
 
-export type AgentPlatform = "claude" | "chatgpt" | "grok";
+export type AgentPlatform = "claude" | "chatgpt" | "grok" | "muse";
+
+export const AGENT_PLATFORMS: AgentPlatform[] = ["claude", "chatgpt", "grok", "muse"];
+
+export const PLATFORM_LABEL: Record<AgentPlatform, string> = {
+  claude: "Claude",
+  chatgpt: "ChatGPT",
+  grok: "Grok",
+  muse: "Meta Muse",
+};
+
+/** Default spend channel when adding an agent into a department */
+export const DEPT_DEFAULT_CHANNEL: Record<DeptId, ChannelKind> = {
+  marketing: "meta-ads",
+  hr: "greenhouse",
+  finance: "billcom",
+  ops: "expedia",
+  it: "aws",
+};
 
 export type ProtectionHardness = "watch" | "guard" | "lock";
 
@@ -507,14 +525,14 @@ export const USER_CONNECTORS: UserConnector[] = [
   },
   {
     id: "muse",
-    name: "Muse (Oasis)",
+    name: "Meta Muse",
     kind: "muse",
     group: "Agent platforms",
     status: "off",
     protected: false,
-    note: "Oasis teammates spend only after Leash says yes",
+    note: "Meta Muse agents spend only after Leash says yes",
     useCase:
-      "Connect Muse / Oasis agents to Leash so workspace teammates cannot pull a card alone. Demo OAuth mirrors Muse connector consent; production uses Oasis MCP (docs.joinoasis.com/mcp) plus a Leash spend gate on each teammate tool.",
+      "Connect Meta Muse (Meta AI) agents to Leash so they cannot pull a card alone. Demo OAuth mirrors Meta consent; production wires Muse tools through the Leash spend gate before any charge.",
   },
   {
     id: "meta-ads",

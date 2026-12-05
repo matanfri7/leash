@@ -11,9 +11,12 @@ import {
   type ReactNode,
 } from "react";
 import {
+  DEPT_DEFAULT_CHANNEL,
   INITIAL_AGENTS,
   SEED_PURCHASES,
   USER_CONNECTORS,
+  type AgentPlatform,
+  type ChannelKind,
   type DeptId,
   type FleetAgent,
   type ProtectionSettings,
@@ -88,6 +91,14 @@ type BoContextValue = {
   ) => Purchase[];
   /** Realistic day spend (not lifetime mandate totals) */
   spendToday: number;
+  /** Add a demo agent into a department on a chosen AI platform */
+  addAgent: (input: {
+    name: string;
+    deptId: DeptId;
+    platform: AgentPlatform;
+    channel?: ChannelKind;
+    budget?: number;
+  }) => FleetAgent;
 };
 
 const BoContext = createContext<BoContextValue | null>(null);
@@ -281,6 +292,50 @@ export function BoProvider({ children }: { children: ReactNode }) {
     [resolveHeld],
   );
 
+  const addAgent = useCallback(
+    (input: {
+      name: string;
+      deptId: DeptId;
+      platform: AgentPlatform;
+      channel?: ChannelKind;
+      budget?: number;
+    }) => {
+      const budget = input.budget ?? 4000;
+      const channel = input.channel ?? DEPT_DEFAULT_CHANNEL[input.deptId];
+      const id = `agent-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+      const end = new Date();
+      end.setDate(end.getDate() + 30);
+      const agent: FleetAgent = {
+        id,
+        name: input.name.trim() || "New agent",
+        deptId: input.deptId,
+        channel,
+        platform: input.platform,
+        budget,
+        spent: 0,
+        protected: false,
+        status: "idle",
+        x: 45 + Math.random() * 20,
+        y: 45 + Math.random() * 20,
+        tickRate: 0.5,
+        settings: {
+          budget,
+          dailyCap: Math.round(budget / 5),
+          periodDays: 30,
+          endDate: end.toISOString().slice(0, 10),
+          flagThresholdPct: 75,
+          requireReviewAbove: Math.round(budget / 10),
+          hardness: "guard",
+        },
+        recentFlags: [],
+      };
+      setAgents((prev) => [...prev, agent]);
+      setSelection({ type: "agent", id: agent.id, name: agent.name });
+      return agent;
+    },
+    [],
+  );
+
   const value = useMemo(
     () => ({
       agents,
@@ -316,6 +371,7 @@ export function BoProvider({ children }: { children: ReactNode }) {
       resolvePurchase,
       resolveHeld,
       spendToday,
+      addAgent,
     }),
     [
       agents,
@@ -345,6 +401,7 @@ export function BoProvider({ children }: { children: ReactNode }) {
       resolvePurchase,
       resolveHeld,
       spendToday,
+      addAgent,
     ],
   );
 

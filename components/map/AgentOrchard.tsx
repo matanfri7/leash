@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ChannelLogo } from "@/components/brand/ChannelLogos";
 import { ServiceLogo } from "@/components/brand/ServiceLogos";
+import AddAgentModal from "@/components/shell/AddAgentModal";
 import { useBo } from "@/components/shell/BoContext";
 import {
   CHANNEL_LABEL,
@@ -154,6 +155,7 @@ function DeptView({
   const [focusId, setFocusId] = useState<string | null>(
     selection.type === "agent" ? selection.id ?? null : null,
   );
+  const [addOpen, setAddOpen] = useState(false);
   const lanes = useMemo(() => {
     const all = lanesForDept(deptId, agents);
     return all.filter((lane) => agents.some((a) => a.channel === lane.id));
@@ -182,10 +184,21 @@ function DeptView({
             Game board · each agent lives in a lane · {money(Math.round(stats.spent))} / {money(stats.budget)}
           </p>
         </div>
+        <button
+          type="button"
+          onClick={() => setAddOpen(true)}
+          className="grid h-9 w-9 place-items-center rounded-full bg-[var(--leash-navy)] text-lg font-bold leading-none text-white shadow-sm hover:bg-[var(--leash-blue)]"
+          aria-label={`Add agent to ${dept.name}`}
+          title="Add agent"
+        >
+          +
+        </button>
         <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold ring-1 ring-[var(--leash-border)]">
           {agents.length} agents
         </span>
       </header>
+
+      <AddAgentModal deptId={deptId} open={addOpen} onClose={() => setAddOpen(false)} />
 
       {/* One viewport: horizontal lane buckets + registry, no page scroll */}
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_200px] gap-3 overflow-hidden">
