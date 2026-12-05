@@ -2,10 +2,14 @@
  * L7 — fleet-level checks (pure; the fleet context is prefetched by lib/payments.ts).
  *   SPLIT_PURCHASE  2+ requests (any agents) to the same merchant within 60 min, each under the
  *                   per-transaction limit but together above it → +45
+ *   PRICE_ABOVE_FLEET_HISTORY  an agent paid ≥ 25% less for a similar item at the same merchant
+ *                   in the last 30 days → +25
  */
 import type { Agent, PayRequestBody, Signal } from "../types";
 import type { FleetContext, FleetRequest } from "./fleet-context";
 import type { RiskConfig } from "./risk-config";
+import { tokens } from "./l3-provenance";
+import { jaccard } from "./l6-duplicates";
 
 const MIN = 60_000;
 const ago = (fleet: FleetContext, d: Date) => fleet.now.getTime() - new Date(d).getTime();
@@ -41,6 +45,37 @@ export function runL7(req: PayRequestBody, agent: Agent, fleet: FleetContext, cf
         evidence: [...parts.map((p) => `${when(p.createdAt)} ${agentName(fleet, p.agentId)} ${money(p.amount)}`), `now ${agent.name} ${money(req.amount)}`].join(" + ") + ` = ${money(total)} > ${money(limit)}`,
         links: parts.slice(0, 4).map((p) => link(fleet, p)),
       });
+    }
+  }
+
+  // PRICE_ABOVE_FLEET_HISTORY
+  const history = fleet.requests.filter(
+    (r) => r.charged && r.merchant.domain.toLowerCase() === domain && ago(fleet, r.createdAt) <= cfg.l7.priceHistoryDays * 1440 * MIN,
+  );
+  for (const [i, item] of req.cart.entries()) {
+    const it = tokens(item.description);
+    let best: { r: FleetRequest; price: number; desc: string } | null = null;
+    for (const r of history) {
+      for (const past of r.cart) {
+        if (jaccard(it, tokens(past.description)) < cfg.l7.priceItemSimilarity) continue;
+        if (past.unitPrice <= item.unitPrice * (1 - cfg.l7.priceCheaperRatio) && (!best || past.unitPrice < best.price)) {
+          best = { r, price: past.unitPrice, desc: past.description };
+        }
+      }
+    }
+    if (best) {
+      const pct = Math.round((1 - best.price / item.unitPrice) * 100);
+      out.push({
+        layer: "L7",
+        code: "PRICE_ABOVE_FLEET_HISTORY",
+        severity: "medium",
+        points: P.PRICE_ABOVE_FLEET_HISTORY,
+        message: `Cart line ${i + 1} costs ${money(item.unitPrice)} each; ${agentName(fleet, best.r.agentId)} paid ${money(best.price)} (${pct}% less) for "${best.desc}" at ${domain} on ${new Date(best.r.createdAt).toISOString().slice(0, 10)}.`,
+        evidence: `${item.description} @ ${money(item.unitPrice)} vs ${best.desc} @ ${money(best.price)} (${best.r._id})`,
+        itemIndex: i,
+        links: [link(fleet, best.r)],
+      });
+      break; // one signal per request
     }
   }
 

@@ -510,6 +510,19 @@ export const CASES: Case[] = [
       }),
   },
 
+  {
+    name: "price: another agent paid $50/seat here last week, now $75 → +25 (green)",
+    expected: "green",
+    score: 25,
+    includes: ["PRICE_ABOVE_FLEET_HISTORY"],
+    input: () =>
+      base({
+        fleet: fleetWith({
+          requests: [past({ minAgo: 7 * 1440, agentId: "other-bot", charged: true, amount: 100, cart: [{ description: "DesignHub Team seat (monthly)", qty: 2, unitPrice: 50 }] })],
+        }),
+      }),
+  },
+
   // ── L4 behavior ──
   { name: "L4: repeat red + velocity → yellow", expected: "yellow", includes: ["REPEAT_RED", "HIGH_VELOCITY"], input: () => base({ recent: { lastWindow: 5, redRecent: 2 } }) },
 ];

@@ -60,7 +60,7 @@ Updated as each item lands (one commit per item).
 | # | Item | Status | Notes |
 |---|---|---|---|
 | 22 | SPLIT_PURCHASE | DONE | `lib/risk/l7-fleet.ts` `runL7()`: 2+ requests (any agents) to one merchant within 60 min, each under the per-transaction limit but summing above it → +45, with the other requests linked. Scenario 6 (`npm run demo:6`): ProcureBot then OpsBot each buy 2 × $300 desks at Inkwell Supply. New agent OpsBot, Inkwell storefront `/m/inkwell`, scenario preludes (`before`) in the harness |
-| 23 | PRICE_ABOVE_FLEET_HISTORY | TODO | |
+| 23 | PRICE_ABOVE_FLEET_HISTORY | DONE | `runL7()`: a charged request in the last 30 days at the same merchant with a similar item (token Jaccard ≥ 0.5) at a unit price ≥ 25% lower → +25, naming the agent, price and date |
 | 24 | COORDINATED_TARGETING + quarantine | TODO | |
 | 25 | DEPARTMENT_BUDGET | TODO | |
 | 26 | SPEND_DRIFT | TODO | |
