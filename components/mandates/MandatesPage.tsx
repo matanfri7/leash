@@ -1,14 +1,13 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ChannelLogo } from "@/components/brand/ChannelLogos";
 import { ServiceLogo } from "@/components/brand/ServiceLogos";
+import FleetAgentCard from "@/components/fleet/FleetAgentCard";
 import { useBo } from "@/components/shell/BoContext";
 import {
   CHANNEL_LABEL,
   DEPTS,
-  PLATFORM_LABEL,
   agentsInDept,
   deptSpend,
   type DeptId,
@@ -57,12 +56,13 @@ export default function MandatesPage() {
             {money(stats.spent)} / {money(stats.budget)} · {stats.protected}/{stats.total} protected
           </p>
         </header>
-        <div className="space-y-3">
+        <div className="grid gap-2 sm:grid-cols-2">
           {list.map((a) => (
-            <AgentRow
+            <FleetAgentCard
               key={a.id}
               agent={a}
-              onOpen={() => {
+              size="list"
+              onSelect={() => {
                 setAgentId(a.id);
                 select({ type: "agent", id: a.id, name: a.name });
               }}
@@ -135,58 +135,6 @@ export default function MandatesPage() {
             </div>
           );
         })}
-      </div>
-    </div>
-  );
-}
-
-function AgentRow({
-  agent,
-  onOpen,
-  onProtect,
-}: {
-  agent: FleetAgent;
-  onOpen: () => void;
-  onProtect: () => void;
-}) {
-  const pct = Math.min(100, (agent.spent / Math.max(1, agent.budget)) * 100);
-  return (
-    <div className="rounded-[12px] bg-white p-3 shadow-sm ring-1 ring-[var(--leash-border)]">
-      <div className="flex items-center gap-2">
-        <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-          <ChannelLogo kind={agent.channel} size={28} />
-          <div className="min-w-0">
-            <div className="truncate font-semibold text-[var(--leash-navy)] hover:underline">{agent.name}</div>
-            <div className="flex items-center gap-1 text-xs text-[var(--leash-muted)]">
-              <ServiceLogo kind={agent.platform} size={12} />
-              {PLATFORM_LABEL[agent.platform]} · {CHANNEL_LABEL[agent.channel]}
-            </div>
-          </div>
-        </button>
-        <Link
-          href={`/agents/${agent.id}`}
-          className="shrink-0 rounded-[9px] bg-[var(--leash-navy)] px-2.5 py-1 text-[11px] font-semibold text-white"
-        >
-          Detail
-        </Link>
-        <button
-          type="button"
-          onClick={onProtect}
-          className={`shrink-0 rounded-[9px] px-2.5 py-1 text-[11px] font-bold ${
-            agent.protected
-              ? "bg-[var(--leash-blue)] text-white"
-              : "bg-[var(--leash-canvas)] text-[var(--leash-muted)] ring-1 ring-[var(--leash-border)]"
-          }`}
-        >
-          {agent.protected ? "Protected" : "Unprotected"}
-        </button>
-      </div>
-      <div className="mt-2 flex items-center justify-between gap-2 font-mono text-xs">
-        <span className="text-[var(--leash-navy)]">{money(Math.round(agent.spent))}</span>
-        <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--leash-canvas)]">
-          <div className="h-full rounded-full bg-[var(--leash-blue)]" style={{ width: `${pct}%` }} />
-        </div>
-        <span className="text-[var(--leash-muted)]">{money(agent.budget)}</span>
       </div>
     </div>
   );

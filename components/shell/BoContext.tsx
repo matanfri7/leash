@@ -137,8 +137,15 @@ type BoContextValue = {
   updateAgent: (id: string, patch: UpdateAgentInput) => void;
   /** Remove agent and their purchases from the live fleet */
   deleteAgent: (id: string) => void;
-  /** Real risk engine connection (polled /api/feed). */
-  engine: { online: boolean; agents: FeedAgent[]; lastError: string | null };
+  /** Risk engine or graceful demo (no Mongo). Never expose raw connection errors in UI. */
+  engine: {
+    online: boolean;
+    mode: "engine" | "demo" | "unknown";
+    agents: FeedAgent[];
+    lastError: string | null;
+  };
+  /** Reseed demo purchases/spend (used when Reset engine runs without Mongo). */
+  resetDemoFleet: () => void;
 };
 
 const BoContext = createContext<BoContextValue | null>(null);
@@ -182,24 +189,30 @@ export function BoProvider({ children }: { children: ReactNode }) {
   const [spendToday, setSpendToday] = useState(1680);
   const deptTickRef = useRef(0);
   const [feed, setFeed] = useState<Feed | null>(null);
-  const [feedError, setFeedError] = useState<string | null>(null);
   /** Optimistic human decisions on engine rows until the next feed confirms them. */
   const [liveOverride, setLiveOverride] = useState<Record<string, Purchase["status"]>>({});
 
-  // Real risk engine: poll the gateway feed
+  // Risk engine feed; /api/feed returns mode:"demo" when Mongo is down (no scary errors)
   useEffect(() => {
     let stop = false;
     async function load() {
       try {
         const res = await fetch("/api/feed", { cache: "no-store" });
-        const json = await res.json();
-        if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
-        if (!stop) {
-          setFeed(json as Feed);
-          setFeedError(null);
+        const json = (await res.json()) as Feed & { error?: string; mode?: Feed["mode"] };
+        if (!res.ok) {
+          // Treat hard failures as demo so Live activity stays usable offline
+          if (!stop) {
+            setFeed({ mode: "demo", requests: [], agents: [], serverTime: new Date().toISOString() });
+          }
+          return;
         }
-      } catch (e) {
-        if (!stop) setFeedError(e instanceof Error ? e.message : String(e));
+        if (!stop) {
+          setFeed({ ...json, mode: json.mode === "engine" ? "engine" : "demo" });
+        }
+      } catch {
+        if (!stop) {
+          setFeed({ mode: "demo", requests: [], agents: [], serverTime: new Date().toISOString() });
+        }
       }
     }
     load();
@@ -529,10 +542,20 @@ export function BoProvider({ children }: { children: ReactNode }) {
     setSelection((s) => (s.type === "agent" && s.id === id ? { type: "page", name: "Home" } : s));
   }, []);
 
-  const engine = useMemo(
-    () => ({ online: !!feed && !feedError, agents: feed?.agents ?? [], lastError: feedError }),
-    [feed, feedError],
-  );
+  const resetDemoFleet = useCallback(() => {
+    setAgents(INITIAL_AGENTS.map((a) => ({ ...a, settings: { ...a.settings }, recentFlags: [...a.recentFlags] })));
+    setPurchases(SEED_PURCHASES.map((p) => ({ ...p })));
+    setSpendToday(1680);
+    setLiveOverride({});
+    setFeed({ mode: "demo", requests: [], agents: [], serverTime: new Date().toISOString() });
+  }, []);
+
+  const engine = useMemo(() => {
+    const mode = feed?.mode === "engine" ? ("engine" as const) : feed ? ("demo" as const) : ("unknown" as const);
+    // Demo and engine both count as "online" for champion UI (no red offline banner)
+    const online = mode === "engine" || mode === "demo";
+    return { online, mode, agents: feed?.agents ?? [], lastError: null as string | null };
+  }, [feed]);
 
   const value = useMemo(
     () => ({
@@ -573,12 +596,14 @@ export function BoProvider({ children }: { children: ReactNode }) {
       updateAgent,
       deleteAgent,
       engine,
+      resetDemoFleet,
     }),
     [
       liveAgents,
       allPurchases,
       liveSpend,
       engine,
+      resetDemoFleet,
       connectors,
       selection,
       mapView,

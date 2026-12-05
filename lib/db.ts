@@ -32,7 +32,8 @@ const globalForMongo = globalThis as unknown as {
 
 function getClient(): Promise<MongoClient> {
   if (!globalForMongo._leashMongo) {
-    const client = new MongoClient(uri, { serverSelectionTimeoutMS: 5000 });
+    // Short timeout so Vercel/demo fails fast into graceful demo mode
+    const client = new MongoClient(uri, { serverSelectionTimeoutMS: 1500 });
     globalForMongo._leashMongo = client.connect().catch((err) => {
       globalForMongo._leashMongo = undefined;
       throw err;

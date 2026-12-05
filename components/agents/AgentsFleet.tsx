@@ -1,71 +1,64 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useState } from "react";
-import type { Agent } from "@/lib/types";
-import { TrustBar, money } from "@/components/ui";
+import { useMemo } from "react";
+import FleetAgentCard from "@/components/fleet/FleetAgentCard";
+import { useBo } from "@/components/shell/BoContext";
+import { DEPTS, agentsInDept, deptSpend } from "@/lib/demo/fleet";
+import { money } from "@/components/ui";
 
-type AgentCard = Omit<Agent, "history"> & {
-  mandates: { _id: string; task: string; budget: number; spent: number; remaining: number }[];
-};
-
+/** Fleet list using the same Marketing-style cards as Home / Live activity. */
 export default function AgentsFleet() {
-  const [agents, setAgents] = useState<AgentCard[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const { agents, openProtectModal, select, setMapView } = useBo();
 
-  useEffect(() => {
-    let stop = false;
-    async function tick() {
-      try {
-        const res = await fetch("/api/feed", { cache: "no-store" });
-        const json = await res.json();
-        if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
-        if (!stop) {
-          setAgents((json as { agents: AgentCard[] }).agents ?? []);
-          setError(null);
-        }
-      } catch (e) {
-        if (!stop) setError(e instanceof Error ? e.message : String(e));
-      }
-    }
-    tick();
-    const t = setInterval(tick, 2000);
-    return () => {
-      stop = true;
-      clearInterval(t);
-    };
-  }, []);
+  const byDept = useMemo(
+    () =>
+      DEPTS.map((d) => ({
+        dept: d,
+        stats: deptSpend(agents, d.id),
+        agents: agentsInDept(agents, d.id),
+      })).filter((g) => g.agents.length),
+    [agents],
+  );
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-6 p-6">
+    <div className="mx-auto w-full max-w-5xl space-y-6 p-6 pb-28">
       <header>
-        <h1 className="text-2xl font-bold tracking-tight">Agents</h1>
-        <p className="mt-1 text-sm text-[var(--leash-muted)]">Department budgets Leash protects. Prefer the Home map to drag & toggle.</p>
+        <h1 className="text-2xl font-bold tracking-tight text-[var(--leash-navy)]">Agents</h1>
+        <p className="mt-1 text-sm text-[var(--leash-muted)]">
+          Same cards as Marketing lanes. Prefer Home to open a department board.
+        </p>
       </header>
-      {error && <p className="text-sm text-amber-300">{error}</p>}
-      <div className="grid gap-3 md:grid-cols-2">
-        {agents.map((a) => (
-          <Link
-            key={a._id}
-            href={`/agents/${a._id}`}
-            className="rounded-xl border border-[var(--leash-border)] bg-[var(--leash-panel)] p-4 hover:border-slate-600"
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="font-semibold">{a.name}</h2>
-              <span className="text-[11px] font-bold text-emerald-300">{a.status.toUpperCase()}</span>
+      {byDept.map(({ dept, stats, agents: list }) => (
+        <section key={dept.id} className="space-y-2">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="h-2.5 w-2.5 rounded-full" style={{ background: dept.color }} />
+              <h2 className="text-sm font-semibold text-[var(--leash-navy)]">{dept.name}</h2>
+              <span className="text-xs text-[var(--leash-muted)]">
+                {stats.protected}/{stats.total} protected
+              </span>
             </div>
-            <p className="mt-1 text-sm text-slate-500">{a.purpose}</p>
-            <div className="mt-3">
-              <TrustBar trust={a.reputation} />
+            <div className="font-mono text-xs text-[var(--leash-navy)]">
+              {money(stats.spent)}
+              <span className="text-[var(--leash-muted)]"> / {money(stats.budget)}</span>
             </div>
-            {a.mandates[0] && (
-              <p className="mt-2 text-xs text-slate-500">
-                {money(a.mandates[0].remaining)} left · {a.mandates[0].task}
-              </p>
-            )}
-          </Link>
-        ))}
-      </div>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {list.map((a) => (
+              <FleetAgentCard
+                key={a.id}
+                agent={a}
+                size="list"
+                onSelect={() => {
+                  select({ type: "agent", id: a.id, name: a.name });
+                  setMapView({ level: "dept", deptId: a.deptId });
+                }}
+                onProtect={() => openProtectModal(a.id, a.protected ? "settings" : "protect")}
+              />
+            ))}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }

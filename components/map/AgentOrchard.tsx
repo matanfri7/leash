@@ -1,9 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ChannelLogo } from "@/components/brand/ChannelLogos";
-import { ServiceLogo } from "@/components/brand/ServiceLogos";
+import FleetAgentCard from "@/components/fleet/FleetAgentCard";
 import AddAgentModal from "@/components/shell/AddAgentModal";
 import { useBo } from "@/components/shell/BoContext";
 import {
@@ -11,7 +10,6 @@ import {
   COMPANY,
   DEPTS,
   MARKETING_LANES,
-  PLATFORM_LABEL,
   agentsInDept,
   companySpend,
   deptById,
@@ -228,70 +226,20 @@ function DeptView({
                   </span>
                 </div>
                 <div className="flex min-h-0 flex-1 flex-col justify-start gap-1.5 overflow-hidden p-1.5">
-                  {laneAgents.map((a, i) => {
-                    const selected = focusId === a.id;
-                    const pct = a.budget ? Math.min(100, Math.round((a.spent / a.budget) * 100)) : 0;
-                    return (
-                      <div
-                        key={a.id}
-                        className={`agent-drift shrink-0 rounded-[10px] bg-white px-2 py-1.5 shadow-sm ring-1 transition-shadow ${
-                          selected ? "ring-2 ring-[var(--leash-blue)]" : "ring-[var(--leash-border)]"
-                        }`}
-                        style={{ animationDelay: `${i * 0.2}s` }}
-                      >
-                        <button
-                          type="button"
-                          className="flex w-full flex-col items-start gap-1 text-left"
-                          onClick={() => {
-                            setFocusId(a.id);
-                            onSelectAgent(a);
-                          }}
-                        >
-                          <div className="flex w-full items-center gap-1.5">
-                            <ChannelLogo kind={a.channel} size={20} />
-                            <div className="min-w-0 flex-1">
-                              <div className="truncate text-[11px] font-semibold leading-tight text-[var(--leash-navy)]">
-                                {a.name}
-                              </div>
-                              <div className="flex items-center gap-1 text-[9px] text-[var(--leash-muted)]">
-                                <ServiceLogo kind={a.platform} size={10} />
-                                {PLATFORM_LABEL[a.platform]}
-                              </div>
-                            </div>
-                          </div>
-                          <div className="w-full font-mono text-[10px] leading-tight text-[var(--leash-navy)]">
-                            <span className="tick-pulse inline-block">{money(Math.round(a.spent))}</span>
-                            <span className="text-[var(--leash-muted)]"> / {money(a.budget)}</span>
-                          </div>
-                          <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--leash-border)]/50">
-                            <div
-                              className="h-full rounded-full bg-[var(--leash-blue)] transition-[width] duration-500"
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                        </button>
-                        <div className="mt-1 flex gap-1">
-                          <button
-                            type="button"
-                            onClick={() => onProtect(a)}
-                            className={`flex-1 rounded-[7px] px-1.5 py-1 text-[9px] font-bold ${
-                              a.protected
-                                ? "bg-[var(--leash-blue)] text-white"
-                                : "bg-white text-[var(--leash-muted)] ring-1 ring-[var(--leash-border)]"
-                            }`}
-                          >
-                            {a.protected ? "Protected" : "Unprotected"}
-                          </button>
-                          <Link
-                            href={`/agents/${a.id}`}
-                            className="rounded-[7px] bg-[var(--leash-navy)] px-2 py-1 text-[9px] font-semibold text-white"
-                          >
-                            Detail
-                          </Link>
-                        </div>
-                      </div>
-                    );
-                  })}
+                  {laneAgents.map((a, i) => (
+                    <FleetAgentCard
+                      key={a.id}
+                      agent={a}
+                      size="lane"
+                      selected={focusId === a.id}
+                      style={{ animationDelay: `${i * 0.2}s` }}
+                      onSelect={() => {
+                        setFocusId(a.id);
+                        onSelectAgent(a);
+                      }}
+                      onProtect={() => onProtect(a)}
+                    />
+                  ))}
                 </div>
               </div>
             );

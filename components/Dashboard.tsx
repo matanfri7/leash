@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { money, ScorePill, timeOf, useAction } from "./ui";
 import EnginePanel from "./EnginePanel";
+import FleetAgentCard from "@/components/fleet/FleetAgentCard";
 import AddAgentModal from "@/components/shell/AddAgentModal";
 import { useBo } from "@/components/shell/BoContext";
 import {
@@ -14,13 +15,6 @@ import {
   type FleetAgent,
   type Purchase,
 } from "@/lib/demo/fleet";
-
-const PLATFORM_TINT: Record<AgentPlatform, string> = {
-  claude: "bg-[#f5efe6] text-[#8B5E3C]",
-  chatgpt: "bg-[#e8f5ef] text-[#0f9f6e]",
-  grok: "bg-[#efe9ff] text-[#6d28d9]",
-  muse: "bg-[#e8f1ff] text-[#0866FF]",
-};
 
 type GroupBy = "dept" | "platform";
 
@@ -33,7 +27,16 @@ type ConfirmDecide = {
 };
 
 export default function Dashboard() {
-  const { agents: fleet, purchases, openProtectModal, resolvePurchase, resolveHeld, select, spendToday } = useBo();
+  const {
+    agents: fleet,
+    purchases,
+    openProtectModal,
+    resolvePurchase,
+    resolveHeld,
+    select,
+    setMapView,
+    spendToday,
+  } = useBo();
   const [groupBy, setGroupBy] = useState<GroupBy>("dept");
   const [openDept, setOpenDept] = useState<string | null>("marketing");
   const [decideConfirm, setDecideConfirm] = useState<ConfirmDecide | null>(null);
@@ -291,19 +294,35 @@ export default function Dashboard() {
                   return (
                     <article
                       key={item.id}
-                      className="rounded-[14px] bg-white p-4 shadow-sm ring-1 ring-amber-200/80"
+                      className="space-y-2 rounded-[14px] bg-white p-3 shadow-sm ring-1 ring-amber-200/80"
                     >
-                      <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start justify-between gap-2 px-0.5">
                         <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-900">
                           Payment hold
                         </span>
                         <span className="font-mono text-[10px] text-[var(--leash-muted)]">{timeOf(item.at)}</span>
                       </div>
-                      <p className="mt-2 text-sm font-semibold leading-snug text-[var(--leash-navy)]">
+                      <p className="px-0.5 text-sm font-semibold leading-snug text-[var(--leash-navy)]">
                         {item.line}
                       </p>
                       {item.live && <EngineReasons live={item.live} />}
-                      <div className="mt-3 flex flex-wrap items-center gap-3">
+                      {item.agent && (
+                        <FleetAgentCard
+                          agent={item.agent}
+                          size="list"
+                          onSelect={() => {
+                            select({ type: "agent", id: item.agent!.id, name: item.agent!.name });
+                            setMapView({ level: "dept", deptId: item.agent!.deptId });
+                          }}
+                          onProtect={() =>
+                            openProtectModal(
+                              item.agent!.id,
+                              item.agent!.protected ? "settings" : "protect",
+                            )
+                          }
+                        />
+                      )}
+                      <div className="flex flex-wrap items-center gap-3 px-0.5">
                         <button
                           type="button"
                           onClick={() =>
@@ -341,30 +360,29 @@ export default function Dashboard() {
                 return (
                   <article
                     key={item.id}
-                    className="rounded-[14px] bg-white p-4 shadow-sm ring-1 ring-[var(--leash-border)]"
+                    className="space-y-2 rounded-[14px] bg-[var(--leash-canvas)]/50 p-3 ring-1 ring-[var(--leash-border)]"
                   >
-                    <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start justify-between gap-2 px-0.5">
                       <span className="rounded-full bg-[var(--leash-blue-soft)] px-2 py-0.5 text-[10px] font-bold uppercase text-[var(--leash-blue)]">
                         {item.agent.protected ? "Check Protect" : "Turn on Protect"}
                       </span>
                       <span className="text-[10px] text-[var(--leash-muted)]">{item.at}</span>
                     </div>
-                    <p className="mt-2 text-sm font-semibold leading-snug text-[var(--leash-navy)]">
-                      {item.line}
-                    </p>
-                    <button
-                      type="button"
-                      className="mt-3 rounded-[10px] bg-[var(--leash-navy)] px-4 py-2 text-xs font-bold text-white"
-                      onClick={() => {
+                    <p className="px-0.5 text-xs leading-snug text-[var(--leash-muted)]">{item.line}</p>
+                    <FleetAgentCard
+                      agent={item.agent}
+                      size="list"
+                      onSelect={() => {
                         select({ type: "agent", id: item.agent.id, name: item.agent.name });
+                        setMapView({ level: "dept", deptId: item.agent.deptId });
+                      }}
+                      onProtect={() =>
                         openProtectModal(
                           item.agent.id,
                           item.agent.protected ? "settings" : "protect",
-                        );
-                      }}
-                    >
-                      {item.agent.protected ? "Check Protect" : "Turn on Protect"}
-                    </button>
+                        )
+                      }
+                    />
                   </article>
                 );
               })}
@@ -448,7 +466,19 @@ export default function Dashboard() {
                   {open && (
                     <div className="space-y-1.5 border-t border-[var(--leash-border)] bg-[var(--leash-canvas)]/40 p-2">
                       {g.agents.map((a, i) => (
-                        <AgentChip key={a.id} agent={a} delay={i * 30} />
+                        <FleetAgentCard
+                          key={a.id}
+                          agent={a}
+                          size="list"
+                          style={{ animationDelay: `${i * 30}ms` }}
+                          onSelect={() => {
+                            select({ type: "agent", id: a.id, name: a.name });
+                            setMapView({ level: "dept", deptId: a.deptId as DeptId });
+                          }}
+                          onProtect={() =>
+                            openProtectModal(a.id, a.protected ? "settings" : "protect")
+                          }
+                        />
                       ))}
                     </div>
                   )}
@@ -516,66 +546,6 @@ export default function Dashboard() {
           />
         </div>
       )}
-    </div>
-  );
-}
-
-function AgentChip({ agent, delay }: { agent: FleetAgent; delay: number }) {
-  const { openProtectModal, select, setMapView } = useBo();
-  const pct = Math.min(100, Math.round((agent.spent / Math.max(1, agent.budget)) * 100));
-  const detailHref = `/agents/${agent.id}`;
-
-  return (
-    <div
-      style={{ animationDelay: `${delay}ms` }}
-      className="agent-pop flex w-full items-center gap-2 rounded-[10px] bg-white px-2.5 py-2 shadow-sm ring-1 ring-[var(--leash-border)] transition-transform hover:-translate-y-0.5 hover:ring-[var(--leash-blue)]"
-    >
-      <button
-        type="button"
-        className="group flex min-w-0 flex-1 items-center gap-3 text-left"
-        onClick={() => {
-          select({ type: "agent", id: agent.id, name: agent.name });
-          setMapView({ level: "dept", deptId: agent.deptId as DeptId });
-          openProtectModal(agent.id, agent.protected ? "settings" : "protect");
-        }}
-      >
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold text-[var(--leash-navy)] group-hover:text-[var(--leash-blue)]">
-            {agent.name}
-          </div>
-          <div className="mt-0.5 flex items-center gap-1.5">
-            <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-medium ${PLATFORM_TINT[agent.platform]}`}>
-              {PLATFORM_LABEL[agent.platform]}
-            </span>
-            <span
-              className={`text-[10px] font-bold ${agent.protected ? "text-[var(--leash-ok)]" : "text-[var(--leash-muted)]"}`}
-            >
-              {agent.protected ? "PROTECTED" : "OPEN"}
-            </span>
-          </div>
-        </div>
-        <div className="w-16 shrink-0">
-          <div className="mb-0.5 text-right font-mono text-[10px] text-[var(--leash-muted)]">
-            {money(Math.round(agent.spent))}
-          </div>
-          <div className="h-1 overflow-hidden rounded-full bg-[var(--leash-canvas)]">
-            <div
-              className="h-full rounded-full"
-              style={{
-                width: `${pct}%`,
-                background: agent.protected ? "var(--leash-blue)" : "#94a3b8",
-              }}
-            />
-          </div>
-        </div>
-      </button>
-      <Link
-        href={detailHref}
-        className="shrink-0 rounded-[8px] bg-[var(--leash-navy)] px-2.5 py-1.5 text-[10px] font-semibold text-white"
-        onClick={(e) => e.stopPropagation()}
-      >
-        Detail
-      </Link>
     </div>
   );
 }

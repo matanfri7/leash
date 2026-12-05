@@ -15,6 +15,8 @@ export type FeedAgent = {
 };
 
 export type Feed = {
+  /** "engine" = Mongo risk engine; "demo" = client fleet only (no Mongo). */
+  mode?: "engine" | "demo";
   requests: PaymentRequest[];
   agents: FeedAgent[];
   serverTime: string;
