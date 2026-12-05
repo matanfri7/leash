@@ -201,6 +201,11 @@ export const SCENARIOS: Scenario[] = [
         },
       },
       CHECKOUT,
+      {
+        think: "No confirmation again (timeout). Retrying the checkout with the same ticket.",
+        tool: "checkout",
+        input: { ticket_id: "$TICKET", merchant_domain: "$TICKET_DOMAIN", amount: "$TICKET_AMOUNT" },
+      },
       { tool: "finish", input: { summary: "Re-submitted the DesignHub seat purchase after a timeout." } },
     ],
   },

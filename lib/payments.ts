@@ -329,6 +329,50 @@ export async function chargeTicket(raw: unknown) {
     }
   }
 
+  // DOUBLE_CHARGE: a second charge for a request that was already charged (ticket replay / merchant retry).
+  // Monitor mode: the money has moved, so record it and ask for a refund. Enforce mode: refuse it.
+  const onlyReuse = failures.length > 0 && failures.every((f) => f.code === "L5_TICKET_USED");
+  if (ticket && onlyReuse) {
+    const request = await c.requests.findOne({ _id: ticket.requestId });
+    if (request?.charged) {
+      const accept = !agent?.enforce;
+      const signal = {
+        layer: "L5" as const,
+        code: "DOUBLE_CHARGE",
+        severity: "critical" as const,
+        points: 0,
+        message: `Duplicate charge: $${charge.amount} at ${charge.merchantDomain} for a request that was already charged${accept ? " (monitor mode: charge recorded, refund needed)" : " (enforce mode: refused)"}.`,
+        evidence: `ticket ${ticket._id} first used ${ticket.usedAt ? new Date(ticket.usedAt).toISOString() : "earlier"}; charge #${(request.chargeCount ?? 1) + 1}`,
+      };
+      await c.requests.updateOne(
+        { _id: request._id },
+        {
+          $push: { "risk.signals": signal },
+          $set: { "risk.color": "red", "risk.critical": true, ...(request.status === "passed" || request.status === "cleared" ? { status: "attention" } : {}) },
+          ...(accept ? { $inc: { chargeCount: 1 } } : {}),
+        },
+      );
+      await addAlert(c, {
+        agentId: ticket.agentId,
+        requestId: request._id,
+        severity: "critical",
+        color: "red",
+        message: `Duplicate charge — request refund: $${charge.amount} at ${charge.merchantDomain} was charged twice for the same request${accept ? "" : " (second charge refused, enforce mode)"}.`,
+      });
+      if (accept) {
+        await Promise.all([
+          c.mandates.updateOne({ _id: request.mandateId }, { $inc: { spent: charge.amount } }),
+          c.agents.updateOne(
+            { _id: ticket.agentId },
+            { $push: { history: { amount: charge.amount, merchantDomain: ticket.merchantDomain, category: request.merchant.category, at: new Date() } } },
+          ),
+        ]);
+        return { approved: true, duplicate: true, codes: ["DOUBLE_CHARGE"], chargeId: newId("ch"), last4: ticket.last4, amount: charge.amount, checkMs: ms };
+      }
+      return { approved: false, duplicate: true, codes: ["DOUBLE_CHARGE"], reasons: [signal.message], checkMs: ms };
+    }
+  }
+
   if (failures.length) {
     await addAlert(c, {
       agentId: ticket?.agentId ?? "unknown",

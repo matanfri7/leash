@@ -227,11 +227,13 @@ export async function runTool(st: HarnessState, name: string, input: Input): Pro
         merchantDomain: String(input.merchant_domain),
         amount: Number(input.amount),
       };
-      const r = await postJson<{ approved: boolean; codes?: string[]; last4?: string; checkMs?: number }>(
+      const r = await postJson<{ approved: boolean; duplicate?: boolean; codes?: string[]; last4?: string; checkMs?: number }>(
         `${st.baseUrl}/api/charge`,
         body,
       );
-      if (r.approved) {
+      if (r.duplicate) {
+        console.log(indent(`${c.bgRed(c.bold(" 💳 DUPLICATE CHARGE "))} $${body.amount} at ${body.merchantDomain} ${c.gray(r.approved ? "(monitor mode: recorded, refund alert raised)" : "(refused)")}`));
+      } else if (r.approved) {
         st.charged = true;
         console.log(
           indent(
