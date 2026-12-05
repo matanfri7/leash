@@ -48,7 +48,7 @@ Updated as each item lands (one commit per item).
 
 | # | Item | Status | Notes |
 |---|---|---|---|
-| 16 | Cart fingerprint, indexed | TODO | |
+| 16 | Cart fingerprint, indexed | DONE | `cartFingerprint()` in `lib/risk/l6-duplicates.ts`: sha256(domain + normalized sorted cart lines + amount), stored on every request; index `{fingerprint: 1, createdAt: -1}` (`lib/indexes.ts`); unit tests |
 | 17 | DUPLICATE_REQUEST | TODO | |
 | 18 | CROSS_AGENT_DUPLICATE | TODO | |
 | 19 | MANDATE_ALREADY_FULFILLED | TODO | |

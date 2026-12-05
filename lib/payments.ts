@@ -6,6 +6,7 @@ import { reputationEnricher } from "./reputation";
 import { similarScamEnricher } from "./scam-pages";
 import { evaluate } from "./risk/engine";
 import { authorizeCharge } from "./risk/l5-authorization";
+import { cartFingerprint } from "./risk/l6-duplicates";
 import { clampReputation, RISK_CONFIG } from "./risk/risk-config";
 import type {
   Agent,
@@ -196,6 +197,7 @@ export async function processPayment(body: PayRequestBody): Promise<PayResponse>
     risk,
     status,
     enforced,
+    fingerprint: cartFingerprint(body),
     counterfactual: risk.color === "green" ? undefined : { state: "pending" },
     createdAt: new Date(),
   };

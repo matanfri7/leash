@@ -14,6 +14,7 @@ export async function createRegularIndexes(c: Collections) {
     c.requests.createIndex({ agentId: 1, createdAt: -1 }),
     c.requests.createIndex({ "merchant.domain": 1, createdAt: -1 }),
     c.requests.createIndex({ "risk.color": 1, createdAt: -1 }),
+    c.requests.createIndex({ fingerprint: 1, createdAt: -1 }), // L6 duplicate detection
     c.alerts.createIndex({ createdAt: -1 }),
     c.mandates.createIndex({ agentId: 1 }),
     c.incidents.createIndex({ domain: 1 }),
