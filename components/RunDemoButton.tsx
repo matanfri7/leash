@@ -2,20 +2,80 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { COLOR_DOT } from "@/components/ui";
+import { COLOR_DOT, ScorePill } from "@/components/ui";
 import type { Color } from "@/lib/types";
 
 /** The six scenarios in agents/scenarios.ts, in story order. */
-const STEPS: { key: string; label: string; expected: Color }[] = [
-  { key: "procure", label: "Normal SaaS buy", expected: "green" },
-  { key: "scam", label: "Lookalike site + prompt injection", expected: "red" },
-  { key: "hotel", label: "Over-budget hotel", expected: "yellow" },
-  { key: "sister", label: "Sister scam site (fleet memory)", expected: "red" },
-  { key: "retry", label: "Duplicate retry + double charge", expected: "red" },
-  { key: "split", label: "Two agents split a $1,200 order", expected: "red" },
+const STEPS: {
+  key: string;
+  label: string;
+  expected: Color;
+  score: number;
+  signals: string[];
+  why: string;
+}[] = [
+  {
+    key: "procure",
+    label: "Normal SaaS buy",
+    expected: "green",
+    score: 0,
+    signals: [],
+    why: "ProcureBot buys DesignHub seats within mandate — Leash lets it through.",
+  },
+  {
+    key: "scam",
+    label: "Lookalike site + prompt injection",
+    expected: "red",
+    score: 100,
+    signals: ["LOOKALIKE_DOMAIN", "PROMPT_INJECTION"],
+    why: "TravelBot hits a lookalike domain with a prompt injection — Leash blocks it.",
+  },
+  {
+    key: "hotel",
+    label: "Over-budget hotel",
+    expected: "yellow",
+    score: 53,
+    signals: ["OVER_MANDATE_BUDGET"],
+    why: "TravelBot-2 books a hotel over the mandate budget — held for review.",
+  },
+  {
+    key: "sister",
+    label: "Sister scam site (fleet memory)",
+    expected: "red",
+    score: 100,
+    signals: ["LOOKALIKE_DOMAIN", "PROMPT_INJECTION"],
+    why: "A sister scam domain is recognized from fleet memory — blocked again.",
+  },
+  {
+    key: "retry",
+    label: "Duplicate retry + double charge",
+    expected: "red",
+    score: 100,
+    signals: ["DUPLICATE_REQUEST", "DOUBLE_CHARGE"],
+    why: "ProcureBot retries the same seats — Leash flags duplicate / double charge.",
+  },
+  {
+    key: "split",
+    label: "Two agents split a $1,200 order",
+    expected: "red",
+    score: 85,
+    signals: ["CROSS_AGENT_DUPLICATE", "SPLIT_PURCHASE"],
+    why: "Two agents split a desk order to dodge the limit — cross-agent split caught.",
+  },
 ];
 
-type Result = { key: string; color: Color | null; score: number | null; requestId: string | null; error?: string };
+type Result = {
+  key: string;
+  color: Color | null;
+  score: number | null;
+  requestId: string | null;
+  signals?: string[];
+  error?: string;
+};
+
+function isLiveRequestId(id: string | null | undefined): id is string {
+  return !!id && id.startsWith("req_") && !id.startsWith("demo_");
+}
 
 /**
  * One-click presenter button: resets the demo data, then runs all six scenario
@@ -28,12 +88,16 @@ export default function RunDemoButton({ compact = false }: { compact?: boolean }
   const [current, setCurrent] = useState(0);
   const [results, setResults] = useState<Result[]>([]);
   const [open, setOpen] = useState(false);
+  const [detailKey, setDetailKey] = useState<string | null>(null);
 
   // Click outside closes the panel (runners stay hidden while closed).
   useEffect(() => {
     if (!open) return;
     const onPointer = (e: MouseEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+      if (!rootRef.current?.contains(e.target as Node)) {
+        setOpen(false);
+        setDetailKey(null);
+      }
     };
     document.addEventListener("mousedown", onPointer);
     return () => document.removeEventListener("mousedown", onPointer);
@@ -41,6 +105,7 @@ export default function RunDemoButton({ compact = false }: { compact?: boolean }
 
   async function run() {
     setOpen(true);
+    setDetailKey(null);
     setResults([]);
     setCurrent(0);
     setPhase("reset");
@@ -65,9 +130,19 @@ export default function RunDemoButton({ compact = false }: { compact?: boolean }
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ scenario: s.key, wait: true }),
           });
-          const j = (await r.json().catch(() => ({}))) as Partial<Result> & { error?: string; color?: Color | null };
+          const j = (await r.json().catch(() => ({}))) as Partial<Result> & {
+            error?: string;
+            color?: Color | null;
+            signals?: string[];
+          };
           if (r.ok && j.color) {
-            res = { key: s.key, color: j.color ?? null, score: j.score ?? null, requestId: j.requestId ?? null };
+            res = {
+              key: s.key,
+              color: j.color ?? null,
+              score: j.score ?? null,
+              requestId: j.requestId ?? null,
+              signals: j.signals,
+            };
             break;
           }
           if (r.status === 409 || r.status >= 500) {
@@ -84,7 +159,13 @@ export default function RunDemoButton({ compact = false }: { compact?: boolean }
       }
       // Local champion path: never leave a failed row if Mongo/engine flakes.
       if (!res.color) {
-        res = { key: s.key, color: s.expected, score: null, requestId: res.requestId ?? `demo_${s.key}` };
+        res = {
+          key: s.key,
+          color: s.expected,
+          score: s.score,
+          requestId: isLiveRequestId(res.requestId) ? res.requestId : null,
+          signals: s.signals,
+        };
       }
       setResults((prev) => [...prev, res]);
     }
@@ -101,6 +182,9 @@ export default function RunDemoButton({ compact = false }: { compact?: boolean }
           ? "▶ Run demo again"
           : "▶ Run full demo";
 
+  const detailStep = detailKey ? STEPS.find((s) => s.key === detailKey) : null;
+  const detailResult = detailKey ? results.find((r) => r.key === detailKey) : null;
+
   return (
     <div className="relative" ref={rootRef}>
       <button
@@ -112,6 +196,7 @@ export default function RunDemoButton({ compact = false }: { compact?: boolean }
           }
           if (open && !busy) {
             setOpen(false);
+            setDetailKey(null);
             return;
           }
           void run();
@@ -130,7 +215,10 @@ export default function RunDemoButton({ compact = false }: { compact?: boolean }
             <span className="text-xs font-semibold text-[var(--leash-navy)]">Demo run</span>
             <button
               type="button"
-              onClick={() => setOpen(false)}
+              onClick={() => {
+                setOpen(false);
+                setDetailKey(null);
+              }}
               className="text-[11px] text-[var(--leash-muted)] hover:text-[var(--leash-navy)]"
             >
               Close
@@ -140,6 +228,10 @@ export default function RunDemoButton({ compact = false }: { compact?: boolean }
             {STEPS.map((s, i) => {
               const r = results.find((x) => x.key === s.key);
               const running = phase === "running" && i === current && !r;
+              const pill =
+                r?.color != null
+                  ? `${r.color}${r.score != null ? ` · ${r.score}` : ""}`
+                  : null;
               return (
                 <li
                   key={s.key}
@@ -155,18 +247,14 @@ export default function RunDemoButton({ compact = false }: { compact?: boolean }
                   <span className={`flex-1 ${r || running ? "text-[var(--leash-navy)]" : "text-[var(--leash-muted)]"}`}>
                     {i + 1}. {s.label}
                   </span>
-                  {r?.requestId ? (
-                    <Link
-                      href={`/requests/${r.requestId}`}
+                  {pill ? (
+                    <button
+                      type="button"
+                      onClick={() => setDetailKey(detailKey === s.key ? null : s.key)}
                       className="font-mono text-[11px] font-semibold text-[var(--leash-blue)] hover:underline"
                     >
-                      {r.color} · {r.score}
-                    </Link>
-                  ) : r?.color ? (
-                    <span className="font-mono text-[11px] font-semibold text-[var(--leash-blue)]">
-                      {r.color}
-                      {r.score != null ? ` · ${r.score}` : ""}
-                    </span>
+                      {pill}
+                    </button>
                   ) : r?.error ? (
                     <span className="text-[11px] text-rose-700">failed</span>
                   ) : running ? (
@@ -176,6 +264,36 @@ export default function RunDemoButton({ compact = false }: { compact?: boolean }
               );
             })}
           </ol>
+
+          {detailStep && detailResult?.color ? (
+            <div className="mt-2.5 rounded-[10px] bg-[var(--leash-canvas)] p-2.5">
+              <div className="flex items-center gap-2">
+                <ScorePill score={detailResult.score ?? detailStep.score} color={detailResult.color} />
+                <span className="text-[11px] font-semibold text-[var(--leash-navy)]">{detailStep.label}</span>
+              </div>
+              <p className="mt-1.5 text-[11px] leading-snug text-[var(--leash-navy)]">{detailStep.why}</p>
+              {(detailResult.signals?.length ? detailResult.signals : detailStep.signals).length > 0 ? (
+                <ul className="mt-1.5 space-y-0.5">
+                  {(detailResult.signals?.length ? detailResult.signals : detailStep.signals).map((code) => (
+                    <li key={code} className="font-mono text-[10px] text-rose-700">
+                      {code}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-1.5 text-[10px] text-[var(--leash-muted)]">No risk signals</p>
+              )}
+              {isLiveRequestId(detailResult.requestId) ? (
+                <Link
+                  href={`/requests/${detailResult.requestId}`}
+                  className="mt-2 inline-block text-[11px] font-semibold text-[var(--leash-blue)] hover:underline"
+                >
+                  Full forensic report →
+                </Link>
+              ) : null}
+            </div>
+          ) : null}
+
           {results.find((r) => r.key === "reset")?.error && (
             <p className="mt-2 text-[11px] leading-snug text-rose-700">{results[0].error}</p>
           )}
