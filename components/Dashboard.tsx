@@ -1,272 +1,388 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import type { Agent, Alert, PaymentRequest } from "@/lib/types";
-import { money, ScorePill, SignalList, StatusBadge, timeOf, TrustBar, useAction } from "./ui";
+import { useMemo, useState } from "react";
+import { money, timeOf, useAction } from "./ui";
+import AddAgentModal from "@/components/shell/AddAgentModal";
+import { useBo } from "@/components/shell/BoContext";
+import {
+  DEPTS,
+  PLATFORM_LABEL,
+  type AgentPlatform,
+  type DeptId,
+  type FleetAgent,
+} from "@/lib/demo/fleet";
 
-type AgentCard = Omit<Agent, "history"> & {
-  mandates: { _id: string; task: string; budget: number; spent: number; remaining: number }[];
+const PLATFORM_TINT: Record<AgentPlatform, string> = {
+  claude: "bg-[#f5efe6] text-[#8B5E3C]",
+  chatgpt: "bg-[#e8f5ef] text-[#0f9f6e]",
+  grok: "bg-[#efe9ff] text-[#6d28d9]",
+  muse: "bg-[#e8f1ff] text-[#0866FF]",
 };
 
-interface Feed {
-  requests: PaymentRequest[];
-  agents: AgentCard[];
-  alerts: Alert[];
-  stats: { spendToday: number; approved: number; held: number; declined: number };
-}
+type GroupBy = "dept" | "platform";
+
+type ConfirmDecide = {
+  id: string;
+  intent: "approved" | "declined";
+  amount: number;
+  merchant: string;
+  agentName: string;
+};
 
 export default function Dashboard() {
-  const [feed, setFeed] = useState<Feed | null>(null);
-  const [offline, setOffline] = useState<string | null>(null);
-  const [expanded, setExpanded] = useState<string | null>(null);
-  const seen = useRef<Set<string> | null>(null);
-  const [fresh, setFresh] = useState<Set<string>>(new Set());
+  const { agents: fleet, purchases, openProtectModal, resolvePurchase, resolveHeld, select, spendToday } = useBo();
+  const [groupBy, setGroupBy] = useState<GroupBy>("dept");
+  const [openDept, setOpenDept] = useState<string | null>("marketing");
+  const [decideConfirm, setDecideConfirm] = useState<ConfirmDecide | null>(null);
+  const [addDeptId, setAddDeptId] = useState<DeptId | null>(null);
   const action = useAction();
 
-  useEffect(() => {
-    let stop = false;
-    async function tick() {
-      try {
-        const res = await fetch("/api/feed", { cache: "no-store" });
-        const json = await res.json();
-        if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
-        if (stop) return;
-        const data = json as Feed;
-        const ids = [...data.requests.map((r) => r._id), ...data.alerts.map((a) => a._id)];
-        if (seen.current) {
-          const newIds = ids.filter((id) => !seen.current!.has(id));
-          if (newIds.length) {
-            setFresh(new Set(newIds));
-            // auto-expand the newest flagged request so the "why" is visible on stage
-            const newest = data.requests.find((r) => newIds.includes(r._id));
-            if (newest && newest.status !== "approved") setExpanded(newest._id);
-          }
+  /** Needs you: payment holds + turn-on Protect, plain English only */
+  const attention = useMemo(() => {
+    type Item =
+      | {
+          kind: "held";
+          id: string;
+          priority: number;
+          agent?: FleetAgent;
+          amount: number;
+          merchant: string;
+          at: number;
+          line: string;
         }
-        seen.current = new Set(ids);
-        setFeed(data);
-        setOffline(null);
-      } catch (e) {
-        if (!stop) setOffline(e instanceof Error ? e.message : String(e));
-      }
-    }
-    tick();
-    const t = setInterval(tick, 1000);
-    return () => {
-      stop = true;
-      clearInterval(t);
-    };
-  }, []);
+      | {
+          kind: "protect";
+          id: string;
+          priority: number;
+          agent: FleetAgent;
+          line: string;
+          at: string;
+        };
 
-  const pending = feed?.requests.filter((r) => r.status === "pending_review") ?? [];
-  const agentName = (id: string) => feed?.agents.find((a) => a._id === id)?.name ?? id;
-  const allFrozen = !!feed?.agents.length && feed.agents.every((a) => a.status === "frozen");
+    const heldItems: Item[] = purchases
+      .filter((p) => p.status === "held")
+      .map((p) => {
+        const agent = fleet.find((a) => a.id === p.agentId);
+        const budget = agent?.budget ?? 0;
+        const spent = agent?.spent ?? 0;
+        const remaining = Math.max(0, budget - spent);
+        const reviewLimit = agent?.settings.requireReviewAbove ?? 0;
+        const overBudget = Math.max(0, Math.round(p.amount - remaining));
+        const overReview = Math.max(0, Math.round(p.amount - reviewLimit));
+        const over = Math.max(overBudget, overReview);
+        const critical =
+          p.amount >= 500 ||
+          over > 0 ||
+          /lookalike|\.ru|giftcard/i.test(p.merchant) ||
+          !!agent?.recentFlags.some((f) => f.severity === "critical");
+        const who = agent?.name ?? "An agent";
+        const line =
+          over > 0
+            ? `${who} wants to spend ${money(p.amount)} at ${p.merchant}, ${money(over)} over their limit.`
+            : `${who} wants to spend ${money(p.amount)} at ${p.merchant}. Waiting on you.`;
+        return {
+          kind: "held" as const,
+          id: p.id,
+          priority: critical ? 0 : p.amount >= 250 ? 1 : 2,
+          agent,
+          amount: p.amount,
+          merchant: p.merchant,
+          at: p.at,
+          line,
+        };
+      });
+
+    const signalItems: Item[] = fleet.flatMap((a) =>
+      a.recentFlags
+        .filter((f) => f.severity === "critical" || f.severity === "warn")
+        .map((f) => {
+          const critical = f.severity === "critical";
+          const line = a.protected
+            ? `${a.name} is spending in a risky way. Check Protect.`
+            : `${a.name} can spend freely. Turn on Protect.`;
+          return {
+            kind: "protect" as const,
+            id: `${a.id}-${f.id}`,
+            priority: a.protected ? (critical ? 2 : 4) : critical ? 1 : 3,
+            agent: a,
+            line,
+            at: f.at,
+          };
+        }),
+    );
+
+    // One Protect card per agent max (prefer unprotected / higher priority)
+    const seenAgent = new Set<string>();
+    const uniqueProtect = signalItems
+      .sort((a, b) => a.priority - b.priority)
+      .filter((s) => {
+        if (s.kind !== "protect") return true;
+        if (seenAgent.has(s.agent.id)) return false;
+        seenAgent.add(s.agent.id);
+        return true;
+      });
+
+    return [...heldItems, ...uniqueProtect]
+      .sort((a, b) => a.priority - b.priority)
+      .slice(0, 8);
+  }, [purchases, fleet]);
+
+  const protectedN = fleet.filter((a) => a.protected).length;
+  const heldN = attention.filter((a) => a.kind === "held").length;
+  const protectN = attention.filter((a) => a.kind === "protect").length;
+
+  const groups = useMemo(() => {
+    if (groupBy === "platform") {
+      return (["claude", "chatgpt", "grok", "muse"] as AgentPlatform[]).map((id) => ({
+        id,
+        name: PLATFORM_LABEL[id],
+        color:
+          id === "claude"
+            ? "#8B5E3C"
+            : id === "chatgpt"
+              ? "#0f9f6e"
+              : id === "muse"
+                ? "#0866FF"
+                : "#6d28d9",
+        agents: fleet.filter((a) => a.platform === id),
+      }));
+    }
+    return DEPTS.map((d) => ({
+      id: d.id,
+      name: d.name,
+      color: d.color,
+      agents: fleet.filter((a) => a.deptId === d.id),
+    }));
+  }, [fleet, groupBy]);
 
   return (
-    <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-4 p-4">
-      {/* ---------- top bar ---------- */}
-      <header className="flex flex-wrap items-center gap-4 rounded-xl border border-slate-800 bg-slate-950/80 px-5 py-3">
-        <div className="flex items-center gap-3">
-          <div className="grid h-9 w-9 place-items-center rounded-lg bg-gradient-to-br from-emerald-400 to-sky-500 text-lg font-black text-slate-950">
-            L
-          </div>
-          <div>
-            <h1 className="text-lg font-bold leading-tight">Leash</h1>
-            <p className="text-xs text-slate-400">Spend control for autonomous agents</p>
-          </div>
-          <span className="ml-2 flex items-center gap-1.5 text-xs text-slate-400">
-            <span className={`live-dot h-2 w-2 rounded-full ${offline ? "bg-red-500" : "bg-emerald-400"}`} />
-            {offline ? "offline" : "live"}
-          </span>
+    <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 p-6 pb-28">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--leash-navy)]">Live activity</h1>
+          <p className="mt-1 flex items-center gap-1.5 text-sm text-[var(--leash-muted)]">
+            <span className="live-dot h-2 w-2 rounded-full bg-[var(--leash-ok)]" />
+            Exceptions beside your agents
+          </p>
         </div>
-
-        <div className="flex flex-1 flex-wrap justify-center gap-3">
-          <Stat label="Spend today" value={money(feed?.stats.spendToday ?? 0)} />
-          <Stat label="Approved" value={feed?.stats.approved ?? 0} tone="text-emerald-300" />
-          <Stat label="Held" value={feed?.stats.held ?? 0} tone="text-amber-300" />
-          <Stat label="Declined" value={feed?.stats.declined ?? 0} tone="text-red-300" />
-        </div>
-
         <div className="flex items-center gap-2">
+          <div className="rounded-[10px] bg-white px-3 py-1.5 text-center shadow-sm ring-1 ring-[var(--leash-border)]">
+            <div className="font-mono text-sm font-bold text-[var(--leash-navy)]">{money(Math.round(spendToday))}</div>
+            <div className="text-[10px] uppercase tracking-wide text-[var(--leash-muted)]">Today</div>
+          </div>
+          <div className="rounded-[10px] bg-white px-3 py-1.5 text-center shadow-sm ring-1 ring-[var(--leash-border)]">
+            <div className="font-mono text-sm font-bold text-[var(--leash-warn)]">{heldN}</div>
+            <div className="text-[10px] uppercase tracking-wide text-[var(--leash-muted)]">Held</div>
+          </div>
+          <div className="rounded-[10px] bg-white px-3 py-1.5 text-center shadow-sm ring-1 ring-[var(--leash-border)]">
+            <div className="font-mono text-sm font-bold text-[var(--leash-ok)]">
+              {protectedN}/{fleet.length}
+            </div>
+            <div className="text-[10px] uppercase tracking-wide text-[var(--leash-muted)]">Protected</div>
+          </div>
           <button
+            type="button"
             onClick={() => {
-              if (confirm("Reset and reseed all demo data?")) action.run("reset", "/api/reset");
+              if (confirm("Freeze every payment agent now?")) action.run("kill", "/api/kill-switch");
             }}
-            className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800"
-            disabled={action.busy === "reset"}
+            className="rounded-[10px] bg-[var(--leash-danger)] px-3 py-2 text-xs font-bold text-white"
           >
-            {action.busy === "reset" ? "Resetting…" : "Reset demo"}
-          </button>
-          <button
-            onClick={() => {
-              if (confirm("KILL SWITCH: freeze every agent now?")) action.run("kill", "/api/kill-switch");
-            }}
-            disabled={action.busy === "kill" || allFrozen}
-            className={`rounded-lg bg-red-600 px-5 py-2.5 text-sm font-black tracking-wider text-white shadow-lg shadow-red-900/50 hover:bg-red-500 disabled:opacity-50 ${allFrozen ? "" : "pulse-ring"}`}
-          >
-            {allFrozen ? "ALL AGENTS FROZEN" : "⏻ KILL SWITCH"}
+            Stop all
           </button>
         </div>
       </header>
 
-      {offline && (
-        <div className="rounded-lg border border-red-800 bg-red-950/60 px-4 py-2 text-sm text-red-200">
-          Can&apos;t reach the Leash API: {offline}. Is MongoDB running and seeded? (<code>npm run db:local</code>,{" "}
-          <code>npm run seed</code>)
-        </div>
-      )}
-      {action.error && (
-        <div
-          className="cursor-pointer rounded-lg border border-amber-800 bg-amber-950/60 px-4 py-2 text-sm text-amber-200"
-          onClick={action.clearError}
-        >
-          Action failed: {action.error} (click to dismiss)
-        </div>
-      )}
+      {/* Two columns: Needs you | Agents */}
+      <div className="grid min-h-0 flex-1 gap-5 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
+        <section className="flex min-h-0 flex-col gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-[var(--leash-navy)]">
+              Needs you{" "}
+              {attention.length > 0 && (
+                <span className="text-[var(--leash-warn)]">
+                  ({heldN ? `${heldN} payment${heldN === 1 ? "" : "s"}` : ""}
+                  {heldN && protectN ? " · " : ""}
+                  {protectN ? `${protectN} Protect` : ""})
+                </span>
+              )}
+            </h2>
+            <p className="text-xs text-[var(--leash-muted)]">Payment holds or turn on Protect</p>
+          </div>
 
-      <div className="grid flex-1 grid-cols-1 gap-4 lg:grid-cols-[300px_minmax(0,1fr)_340px]">
-        {/* ---------- agents ---------- */}
-        <section className="space-y-3">
-          <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-slate-400">Agents</h2>
-          {feed?.agents.map((a) => {
-            const frozen = a.status === "frozen";
-            return (
-              <div
-                key={a._id}
-                className={`rounded-xl border p-4 transition-colors ${frozen ? "border-red-700 bg-red-950/40" : "border-slate-800 bg-slate-950/70"}`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <Link href={`/agents/${a._id}`} className="font-semibold hover:underline">
-                    🤖 {a.name}
-                  </Link>
-                  <span
-                    className={`rounded px-2 py-0.5 text-[11px] font-bold ${frozen ? "bg-red-600 text-white" : "bg-emerald-500/20 text-emerald-300"}`}
+          {!attention.length ? (
+            <div className="rounded-[14px] border border-dashed border-[var(--leash-border)] bg-white p-5 text-sm text-[var(--leash-muted)]">
+              <p className="font-medium text-[var(--leash-navy)]">You&apos;re clear</p>
+              <p className="mt-1 text-xs leading-relaxed">
+                Payments waiting for you, and agents that need Protect, show up here.
+              </p>
+            </div>
+          ) : (
+            <div className="max-h-[72vh] space-y-2.5 overflow-y-auto pr-1">
+              {attention.map((item) => {
+                if (item.kind === "held") {
+                  return (
+                    <article
+                      key={item.id}
+                      className="rounded-[14px] bg-white p-4 shadow-sm ring-1 ring-amber-200/80"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-900">
+                          Payment hold
+                        </span>
+                        <span className="font-mono text-[10px] text-[var(--leash-muted)]">{timeOf(item.at)}</span>
+                      </div>
+                      <p className="mt-2 text-sm font-semibold leading-snug text-[var(--leash-navy)]">
+                        {item.line}
+                      </p>
+                      <div className="mt-3 flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDecideConfirm({
+                              id: item.id,
+                              intent: "approved",
+                              amount: item.amount,
+                              merchant: item.merchant,
+                              agentName: item.agent?.name ?? "this agent",
+                            })
+                          }
+                          className="rounded-[10px] bg-[var(--leash-navy)] px-4 py-2 text-xs font-bold text-white"
+                        >
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDecideConfirm({
+                              id: item.id,
+                              intent: "declined",
+                              amount: item.amount,
+                              merchant: item.merchant,
+                              agentName: item.agent?.name ?? "this agent",
+                            })
+                          }
+                          className="text-xs font-semibold text-rose-700 hover:underline"
+                        >
+                          Deny
+                        </button>
+                      </div>
+                    </article>
+                  );
+                }
+                return (
+                  <article
+                    key={item.id}
+                    className="rounded-[14px] bg-white p-4 shadow-sm ring-1 ring-[var(--leash-border)]"
                   >
-                    {frozen ? "🧊 FROZEN" : "ACTIVE"}
-                  </span>
-                </div>
-                {frozen && a.frozenReason && (
-                  <p className="mt-2 rounded bg-red-900/50 px-2 py-1 text-xs text-red-200">{a.frozenReason}</p>
-                )}
-                <div className="mt-3">
-                  <div className="mb-1 text-[11px] uppercase tracking-wider text-slate-500">Trust</div>
-                  <TrustBar trust={a.trust} />
-                </div>
-                {a.mandates.map((m) => (
-                  <div key={m._id} className="mt-3">
-                    <div className="text-[11px] uppercase tracking-wider text-slate-500">Mandate</div>
-                    <p className="text-sm text-slate-200">{m.task}</p>
-                    <div className="mt-1 flex justify-between text-xs text-slate-400">
-                      <span>
-                        {money(m.spent)} of {money(m.budget)}
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="rounded-full bg-[var(--leash-blue-soft)] px-2 py-0.5 text-[10px] font-bold uppercase text-[var(--leash-blue)]">
+                        {item.agent.protected ? "Check Protect" : "Turn on Protect"}
                       </span>
-                      <span className={m.remaining < 0 ? "text-red-300" : "text-slate-300"}>
-                        {money(m.remaining)} left
-                      </span>
+                      <span className="text-[10px] text-[var(--leash-muted)]">{item.at}</span>
                     </div>
-                    <div className="mt-1 h-1 overflow-hidden rounded bg-slate-800">
-                      <div
-                        className="h-full bg-sky-500 transition-all duration-700"
-                        style={{ width: `${Math.min(100, (m.spent / m.budget) * 100)}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
-                <button
-                  onClick={() => action.run(`freeze-${a._id}`, `/api/agents/${a._id}/freeze`, { freeze: !frozen })}
-                  disabled={action.busy === `freeze-${a._id}`}
-                  className={`mt-4 w-full rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                    frozen
-                      ? "bg-slate-800 text-slate-200 hover:bg-slate-700"
-                      : "border border-red-800 text-red-300 hover:bg-red-950"
-                  }`}
-                >
-                  {frozen ? "Unfreeze" : "Freeze card"}
-                </button>
-              </div>
-            );
-          })}
+                    <p className="mt-2 text-sm font-semibold leading-snug text-[var(--leash-navy)]">
+                      {item.line}
+                    </p>
+                    <button
+                      type="button"
+                      className="mt-3 rounded-[10px] bg-[var(--leash-navy)] px-4 py-2 text-xs font-bold text-white"
+                      onClick={() => {
+                        select({ type: "agent", id: item.agent.id, name: item.agent.name });
+                        openProtectModal(
+                          item.agent.id,
+                          item.agent.protected ? "settings" : "protect",
+                        );
+                      }}
+                    >
+                      {item.agent.protected ? "Check Protect" : "Turn on Protect"}
+                    </button>
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </section>
 
-        {/* ---------- live feed ---------- */}
-        <section className="min-w-0">
-          <h2 className="mb-3 px-1 text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Live payment requests
-          </h2>
-          <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-950/70">
-            {!feed?.requests.length && (
-              <p className="p-8 text-center text-sm text-slate-500">
-                No payment requests yet. Run a demo agent: <code className="text-slate-300">npm run demo:1</code>
-              </p>
-            )}
-            {feed?.requests.map((r) => {
-              const open = expanded === r._id;
-              const critical = r.risk.signals.some((s) => s.severity === "critical");
+        {/* RIGHT: Agents */}
+        <section className="flex min-h-0 flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-[var(--leash-navy)]">Agents</h2>
+              <p className="text-xs text-[var(--leash-muted)]">Group and open Protect</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setAddDeptId((openDept as DeptId) || "marketing")}
+                className="grid h-8 w-8 place-items-center rounded-full bg-[var(--leash-navy)] text-base font-bold leading-none text-white"
+                aria-label="Add agent"
+                title="Add agent"
+              >
+                +
+              </button>
+              <div className="flex rounded-[10px] bg-white p-0.5 ring-1 ring-[var(--leash-border)]">
+                {(
+                  [
+                    ["dept", "Dept"],
+                    ["platform", "Platform"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setGroupBy(id)}
+                    className={`rounded-[8px] px-2.5 py-1 text-[11px] font-medium ${
+                      groupBy === id
+                        ? "bg-[var(--leash-navy)] text-white"
+                        : "text-[var(--leash-muted)] hover:text-[var(--leash-navy)]"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {addDeptId && (
+            <AddAgentModal deptId={addDeptId} open onClose={() => setAddDeptId(null)} />
+          )}
+
+          <div className="max-h-[70vh] space-y-2 overflow-y-auto pr-1">
+            {groups.map((g) => {
+              if (!g.agents.length) return null;
+              const open = openDept === g.id;
+              const spent = g.agents.reduce((s, a) => s + a.spent, 0);
+              const budget = g.agents.reduce((s, a) => s + a.budget, 0);
+              const prot = g.agents.filter((a) => a.protected).length;
               return (
                 <div
-                  key={r._id}
-                  className={`border-b border-slate-800/80 last:border-0 ${fresh.has(r._id) ? "row-enter" : ""} ${critical ? "bg-red-950/20" : ""}`}
+                  key={g.id}
+                  className="overflow-hidden rounded-[14px] bg-white shadow-sm ring-1 ring-[var(--leash-border)]"
                 >
                   <button
-                    onClick={() => setExpanded(open ? null : r._id)}
-                    className="grid w-full grid-cols-[64px_110px_minmax(0,1fr)_90px_52px_130px] items-center gap-3 px-4 py-3 text-left hover:bg-slate-900/60"
+                    type="button"
+                    onClick={() => setOpenDept(open ? null : g.id)}
+                    className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left hover:bg-[var(--leash-canvas)]/60"
                   >
-                    <span className="font-mono text-xs text-slate-500">{timeOf(r.createdAt)}</span>
-                    <span className="truncate text-sm font-medium">{agentName(r.agentId)}</span>
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm">{r.merchant.name}</span>
-                      <span className="block truncate font-mono text-xs text-slate-500">{r.merchant.domain}</span>
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: g.color }} />
+                    <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--leash-navy)]">
+                      {g.name}
                     </span>
-                    <span className="text-right font-mono text-sm">{money(r.amount)}</span>
-                    <ScorePill score={r.risk.score} decision={r.risk.decision} />
-                    <span className="flex flex-col items-end gap-1">
-                      <StatusBadge status={r.status} />
-                      {r.charged && <span className="text-[10px] text-emerald-400">💳 charged</span>}
-                      {r.risk.freeze && <span className="text-[10px] font-bold text-red-400">🧊 card frozen</span>}
+                    <span className="font-mono text-[10px] text-[var(--leash-muted)]">
+                      {money(Math.round(spent))}
                     </span>
+                    <span className="text-[10px] text-[var(--leash-muted)]">
+                      {prot}/{g.agents.length}
+                    </span>
+                    <span className="text-[var(--leash-muted)]">{open ? "▾" : "▸"}</span>
                   </button>
                   {open && (
-                    <div className="space-y-3 border-t border-slate-800 bg-slate-950 px-4 py-4">
-                      <div className="grid gap-3 text-xs text-slate-400 md:grid-cols-2">
-                        <div>
-                          <div className="mb-1 uppercase tracking-wider text-slate-500">Items</div>
-                          {r.items.map((i, k) => (
-                            <div key={k} className="text-slate-200">
-                              {i.qty} × {i.description} @ {money(i.unitPrice)}{" "}
-                              {i.category && <span className="font-mono text-slate-500">[{i.category}]</span>}
-                            </div>
-                          ))}
-                        </div>
-                        <div>
-                          <div className="mb-1 uppercase tracking-wider text-slate-500">
-                            Agent justification <span className="text-amber-400">(untrusted)</span>
-                          </div>
-                          <p className="italic text-slate-300">“{r.justification}”</p>
-                        </div>
-                        <div>
-                          <div className="mb-1 uppercase tracking-wider text-slate-500">Pages visited (captured by harness)</div>
-                          {r.context.visitedPages.length ? (
-                            r.context.visitedPages.map((p, k) => (
-                              <div key={k} className="truncate font-mono text-slate-300">
-                                {p.domain} <span className="text-slate-600">{p.url}</span>
-                              </div>
-                            ))
-                          ) : (
-                            <span>none</span>
-                          )}
-                        </div>
-                        <div>
-                          <div className="mb-1 uppercase tracking-wider text-slate-500">Decision</div>
-                          <span className="text-slate-200">
-                            score {r.risk.score} · review at ≥ {r.risk.reviewAt ?? "–"} · decline at ≥ 70 · by{" "}
-                            {r.decidedBy ?? "pending"}
-                          </span>
-                          {r.ticketId && (
-                            <div className="mt-1 font-mono text-emerald-300">ticket {r.ticketId}</div>
-                          )}
-                        </div>
-                      </div>
-                      <SignalList signals={r.risk.signals} />
+                    <div className="space-y-1.5 border-t border-[var(--leash-border)] bg-[var(--leash-canvas)]/40 p-2">
+                      {g.agents.map((a, i) => (
+                        <AgentChip key={a.id} agent={a} delay={i * 30} />
+                      ))}
                     </div>
                   )}
                 </div>
@@ -274,104 +390,125 @@ export default function Dashboard() {
             })}
           </div>
         </section>
-
-        {/* ---------- review queue + alerts ---------- */}
-        <section className="space-y-4">
-          <div>
-            <h2 className="mb-3 flex items-center gap-2 px-1 text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Needs review
-              {pending.length > 0 && (
-                <span className="rounded-full bg-amber-500 px-2 text-[11px] font-bold text-slate-950">{pending.length}</span>
-              )}
-            </h2>
-            <div className="space-y-3">
-              {!pending.length && (
-                <p className="rounded-xl border border-dashed border-slate-800 p-4 text-center text-sm text-slate-500">
-                  Nothing waiting on a human.
-                </p>
-              )}
-              {pending.map((r) => (
-                <div
-                  key={r._id}
-                  className={`rounded-xl border border-amber-700/60 bg-amber-950/30 p-4 ${fresh.has(r._id) ? "row-enter" : ""}`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold">{agentName(r.agentId)}</span>
-                    <ScorePill score={r.risk.score} decision={r.risk.decision} />
-                  </div>
-                  <p className="mt-1 text-sm">
-                    {money(r.amount)} at {r.merchant.name}{" "}
-                    <span className="font-mono text-xs text-slate-400">{r.merchant.domain}</span>
-                  </p>
-                  <ul className="mt-2 space-y-0.5 text-xs text-amber-200/90">
-                    {r.risk.signals
-                      .filter((s) => s.points > 0 || s.code === "LAYER_UNAVAILABLE")
-                      .map((s, i) => (
-                        <li key={i}>
-                          • {s.message} {s.points > 0 && <span className="font-mono text-amber-400">(+{s.points})</span>}
-                        </li>
-                      ))}
-                  </ul>
-                  <div className="mt-3 grid grid-cols-2 gap-2">
-                    <button
-                      onClick={() => action.run(`a-${r._id}`, `/api/requests/${r._id}/decide`, { action: "approve" })}
-                      disabled={!!action.busy}
-                      className="rounded-lg bg-emerald-600 py-2 text-sm font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
-                    >
-                      Approve
-                    </button>
-                    <button
-                      onClick={() => action.run(`d-${r._id}`, `/api/requests/${r._id}/decide`, { action: "deny" })}
-                      disabled={!!action.busy}
-                      className="rounded-lg bg-slate-800 py-2 text-sm font-bold text-red-300 hover:bg-slate-700 disabled:opacity-50"
-                    >
-                      Deny
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <h2 className="mb-3 px-1 text-xs font-semibold uppercase tracking-wider text-slate-400">Alerts</h2>
-            <div className="space-y-2">
-              {!feed?.alerts.length && (
-                <p className="rounded-xl border border-dashed border-slate-800 p-4 text-center text-sm text-slate-500">
-                  All quiet.
-                </p>
-              )}
-              {feed?.alerts.map((a) => (
-                <div
-                  key={a._id}
-                  className={`rounded-lg border px-3 py-2 text-sm ${
-                    a.severity === "critical"
-                      ? `border-red-600/70 bg-red-950/50 text-red-100 ${fresh.has(a._id) ? "flash-red" : ""}`
-                      : a.severity === "high"
-                        ? "border-orange-800/70 bg-orange-950/30 text-orange-100"
-                        : "border-slate-800 bg-slate-950/70 text-slate-300"
-                  }`}
-                >
-                  <div className="flex items-center gap-2 text-[11px] uppercase tracking-wider opacity-80">
-                    <span className="font-bold">{a.severity}</span>
-                    <span className="font-mono">{timeOf(a.createdAt)}</span>
-                  </div>
-                  <p className="mt-0.5 break-words">{a.message}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
       </div>
+
+      {decideConfirm && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[rgba(20,38,83,0.45)] p-4">
+          <div
+            role="dialog"
+            aria-modal
+            className="w-full max-w-md rounded-[16px] bg-white p-6 shadow-xl"
+          >
+            <h2 className="text-lg font-bold text-[var(--leash-navy)]">
+              {decideConfirm.intent === "approved" ? "Approve this spend?" : "Deny this spend?"}
+            </h2>
+            <p className="mt-3 text-sm leading-relaxed text-[var(--leash-navy)]">
+              {decideConfirm.intent === "approved"
+                ? `Are you sure you want to approve spending ${money(decideConfirm.amount)} on ${decideConfirm.merchant} for ${decideConfirm.agentName}?`
+                : `Are you sure you want to deny spending ${money(decideConfirm.amount)} on ${decideConfirm.merchant} for ${decideConfirm.agentName}?`}
+            </p>
+            <div className="mt-6 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setDecideConfirm(null)}
+                className="flex-1 rounded-[12px] border border-[var(--leash-border)] py-2.5 text-sm font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  // Always resolve against the live held registry by id
+                  const acted = resolveHeld(decideConfirm.intent, { purchaseId: decideConfirm.id });
+                  if (!acted.length) {
+                    // id race: fall back to matching merchant+amount still held
+                    const live = purchases.find(
+                      (p) =>
+                        p.status === "held" &&
+                        p.merchant === decideConfirm.merchant &&
+                        p.amount === decideConfirm.amount,
+                    );
+                    if (live) resolveHeld(decideConfirm.intent, { purchaseId: live.id });
+                    else resolvePurchase(decideConfirm.id, decideConfirm.intent);
+                  }
+                  setDecideConfirm(null);
+                }}
+                className={`flex-1 rounded-[12px] py-2.5 text-sm font-semibold text-white ${
+                  decideConfirm.intent === "approved" ? "bg-[var(--leash-navy)]" : "bg-rose-600"
+                }`}
+              >
+                {decideConfirm.intent === "approved" ? "Yes, approve" : "Yes, deny"}
+              </button>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="absolute inset-0 -z-10"
+            aria-label="Cancel"
+            onClick={() => setDecideConfirm(null)}
+          />
+        </div>
+      )}
     </div>
   );
 }
 
-function Stat({ label, value, tone = "text-slate-100" }: { label: string; value: string | number; tone?: string }) {
+function AgentChip({ agent, delay }: { agent: FleetAgent; delay: number }) {
+  const { openProtectModal, select, setMapView } = useBo();
+  const pct = Math.min(100, Math.round((agent.spent / Math.max(1, agent.budget)) * 100));
+  const detailHref = `/agents/${agent.id}`;
+
   return (
-    <div className="min-w-24 rounded-lg bg-slate-900/80 px-4 py-1.5 text-center ring-1 ring-slate-800">
-      <div className={`font-mono text-xl font-bold ${tone}`}>{value}</div>
-      <div className="text-[10px] uppercase tracking-wider text-slate-500">{label}</div>
+    <div
+      style={{ animationDelay: `${delay}ms` }}
+      className="agent-pop flex w-full items-center gap-2 rounded-[10px] bg-white px-2.5 py-2 shadow-sm ring-1 ring-[var(--leash-border)] transition-transform hover:-translate-y-0.5 hover:ring-[var(--leash-blue)]"
+    >
+      <button
+        type="button"
+        className="group flex min-w-0 flex-1 items-center gap-3 text-left"
+        onClick={() => {
+          select({ type: "agent", id: agent.id, name: agent.name });
+          setMapView({ level: "dept", deptId: agent.deptId as DeptId });
+          openProtectModal(agent.id, agent.protected ? "settings" : "protect");
+        }}
+      >
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm font-semibold text-[var(--leash-navy)] group-hover:text-[var(--leash-blue)]">
+            {agent.name}
+          </div>
+          <div className="mt-0.5 flex items-center gap-1.5">
+            <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-medium ${PLATFORM_TINT[agent.platform]}`}>
+              {PLATFORM_LABEL[agent.platform]}
+            </span>
+            <span
+              className={`text-[10px] font-bold ${agent.protected ? "text-[var(--leash-ok)]" : "text-[var(--leash-muted)]"}`}
+            >
+              {agent.protected ? "PROTECTED" : "OPEN"}
+            </span>
+          </div>
+        </div>
+        <div className="w-16 shrink-0">
+          <div className="mb-0.5 text-right font-mono text-[10px] text-[var(--leash-muted)]">
+            {money(Math.round(agent.spent))}
+          </div>
+          <div className="h-1 overflow-hidden rounded-full bg-[var(--leash-canvas)]">
+            <div
+              className="h-full rounded-full"
+              style={{
+                width: `${pct}%`,
+                background: agent.protected ? "var(--leash-blue)" : "#94a3b8",
+              }}
+            />
+          </div>
+        </div>
+      </button>
+      <Link
+        href={detailHref}
+        className="shrink-0 rounded-[8px] bg-[var(--leash-navy)] px-2.5 py-1.5 text-[10px] font-semibold text-white"
+        onClick={(e) => e.stopPropagation()}
+      >
+        Detail
+      </Link>
     </div>
   );
 }

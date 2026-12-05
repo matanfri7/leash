@@ -1,5 +1,5 @@
-import Dashboard from "@/components/Dashboard";
+import AgentOrchard from "@/components/map/AgentOrchard";
 
 export default function Home() {
-  return <Dashboard />;
+  return <AgentOrchard />;
 }

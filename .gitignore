@@ -44,3 +44,5 @@ next-env.d.ts
 .mongo-data/
 
 !.env.example
+.artifacts/
+.playwright-mcp/
