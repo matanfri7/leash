@@ -200,7 +200,8 @@ export function CopilotChatProvider({ children }: { children: ReactNode }) {
     async (text: string) => {
       const message = text.trim();
       if (!message || busy) return;
-      setCopilotMode((m) => (m === "hidden" ? "docked" : m));
+      // Open Revnu sheet (not right rail) when sending from collapsed pill
+      setCopilotMode((m) => (m === "fullscreen" ? m : "docked"));
       setMsgs((m) => [...m, { role: "user", text: message }]);
       setBusy(true);
       abortRef.current?.abort();

@@ -86,7 +86,7 @@ export function BoProvider({ children }: { children: ReactNode }) {
   const [connectors, setConnectors] = useState<UserConnector[]>(USER_CONNECTORS);
   const [selection, setSelection] = useState<BoSelection>({ type: "page", name: "Home" });
   const [mapView, setMapView] = useState<MapView>({ level: "company" });
-  const [copilotMode, setCopilotMode] = useState<CopilotMode>("docked");
+  const [copilotMode, setCopilotMode] = useState<CopilotMode>("hidden");
   const [connectModal, setConnectModal] = useState<UserConnector | null>(null);
   const [protectModal, setProtectModal] = useState<ProtectModalState>(null);
   const [manageConnectorId, setManageConnectorId] = useState<string | null>(null);

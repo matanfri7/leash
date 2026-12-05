@@ -48,57 +48,18 @@ function ResultsPanel({ panel }: { panel: CopilotPanel }) {
   );
 }
 
-export default function CopilotPane() {
-  const { selection, copilotMode, setCopilotMode } = useBo();
+function ChatBody({
+  listRef,
+  compact,
+}: {
+  listRef: React.RefObject<HTMLDivElement | null>;
+  compact?: boolean;
+}) {
   const { msgs, busy, send } = useCopilotChat();
-  const [input, setInput] = useState("");
-  const listRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
-  }, [msgs, busy]);
-
-  if (copilotMode === "hidden") return null;
-
-  const watching =
-    selection.type === "agent" || selection.type === "dept" || selection.type === "connector"
-      ? selection.name
-      : "Ready when you are";
-
-  const showInlineForm = copilotMode === "fullscreen";
-
   return (
-    <div
-      className={`flex min-h-0 flex-col bg-white ${
-        copilotMode === "fullscreen"
-          ? "fixed inset-0 z-50"
-          : "h-full w-[380px] shrink-0 border-l border-[var(--leash-border)]"
-      }`}
-    >
-      <header className="flex items-center gap-2 border-b border-[var(--leash-border)] px-4 py-3">
-        <div className="grid h-8 w-8 place-items-center rounded-full bg-[var(--leash-blue-soft)] text-sm">✦</div>
-        <div className="min-w-0 flex-1">
-          <div className="text-sm font-semibold text-[var(--leash-navy)]">Leash AI</div>
-          <div className="truncate text-[11px] text-[var(--leash-muted)]">{watching}</div>
-        </div>
-        <button
-          type="button"
-          className="rounded-[9px] px-2.5 py-1.5 text-xs font-medium text-[var(--leash-navy)] hover:bg-[var(--leash-canvas)]"
-          onClick={() => setCopilotMode((m) => (m === "fullscreen" ? "docked" : "fullscreen"))}
-        >
-          {copilotMode === "fullscreen" ? "Dock" : "Expand"}
-        </button>
-        <button
-          type="button"
-          className="rounded-[9px] px-2.5 py-1.5 text-xs font-medium text-[var(--leash-muted)] hover:bg-[var(--leash-canvas)]"
-          onClick={() => setCopilotMode("hidden")}
-        >
-          Hide
-        </button>
-      </header>
-
-      <div className="flex flex-wrap gap-1.5 border-b border-[var(--leash-border)] px-3 py-2">
-        {["Overall spend", "Protect all", "Show all agents", "What’s unprotected?"].map((q) => (
+    <>
+      <div className={`flex flex-wrap gap-1.5 border-b border-[var(--leash-border)] px-3 py-2 ${compact ? "" : ""}`}>
+        {["Overall spend", "Protect all", "Show all agents"].map((q) => (
           <button
             key={q}
             type="button"
@@ -110,13 +71,7 @@ export default function CopilotPane() {
           </button>
         ))}
       </div>
-
-      <div
-        ref={listRef}
-        className={`min-h-0 flex-1 space-y-3 overflow-y-auto bg-[var(--leash-canvas)] px-4 py-4 ${
-          showInlineForm ? "" : "pb-28"
-        }`}
-      >
+      <div ref={listRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[var(--leash-canvas)] px-4 py-3">
         {msgs.map((m, i) => (
           <div
             key={i}
@@ -140,13 +95,61 @@ export default function CopilotPane() {
           </div>
         )}
       </div>
+    </>
+  );
+}
 
-      {showInlineForm && (
+/** Fullscreen only — docked right rail removed; Revnu pull-up owns chat */
+export default function CopilotPane() {
+  const { selection, copilotMode, setCopilotMode } = useBo();
+  const { busy, send } = useCopilotChat();
+  const [input, setInput] = useState("");
+  const listRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+  }, [busy]);
+
+  if (copilotMode !== "fullscreen") return null;
+
+  const watching =
+    selection.type === "agent" || selection.type === "dept" || selection.type === "connector"
+      ? selection.name
+      : "Ready when you are";
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(20,38,83,0.45)] p-6">
+      <div
+        className="flex flex-col overflow-hidden rounded-[16px] bg-white shadow-[0_20px_60px_rgba(20,38,83,0.25)] revnu-panel-in"
+        style={{ width: 760, height: 600, maxWidth: "92vw", maxHeight: "88vh" }}
+      >
+        <header className="flex items-center gap-2 border-b border-[var(--leash-border)] px-4 py-3">
+          <div className="grid h-8 w-8 place-items-center rounded-full bg-[var(--leash-blue-soft)] text-sm">✦</div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 text-sm font-semibold text-[var(--leash-navy)]">
+              Leash AI
+              <span className="live-dot h-1.5 w-1.5 rounded-full bg-[var(--leash-ok)]" />
+            </div>
+            <div className="truncate text-[11px] text-[var(--leash-muted)]">{watching}</div>
+          </div>
+          <button
+            type="button"
+            className="rounded-[9px] px-2.5 py-1.5 text-xs font-medium text-[var(--leash-muted)] hover:bg-[var(--leash-canvas)]"
+            onClick={() => setCopilotMode("hidden")}
+            aria-label="Close"
+          >
+            ✕
+          </button>
+        </header>
+        <ChatBody listRef={listRef} />
         <form
           className="border-t border-[var(--leash-border)] bg-white p-3"
           onSubmit={(e) => {
             e.preventDefault();
-            void send(input).then(() => setInput(""));
+            const t = input.trim();
+            if (!t) return;
+            setInput("");
+            void send(t);
           }}
         >
           <div className="flex items-center gap-2 rounded-full border border-[var(--leash-border)] bg-[var(--leash-canvas)] px-3 py-2">
@@ -155,6 +158,7 @@ export default function CopilotPane() {
               onChange={(e) => setInput(e.target.value)}
               placeholder="Message Leash…"
               disabled={busy}
+              autoFocus
               className="min-w-0 flex-1 bg-transparent text-sm outline-none"
             />
             <button
@@ -167,57 +171,149 @@ export default function CopilotPane() {
             </button>
           </div>
         </form>
-      )}
+      </div>
+      <button type="button" className="absolute inset-0 -z-10" aria-label="Close" onClick={() => setCopilotMode("hidden")} />
     </div>
   );
 }
 
-/** Always-on Revnu-style bottom composer */
+/**
+ * Revnu-style bottom composer
+ * - collapsed: 350×48 pill, bottom center
+ * - docked/sheet: ~400×380 card above pill
+ * - fullscreen: handled by CopilotPane (~760×600)
+ * Click outside / minimize → pill (hidden)
+ */
 export function FloatingComposer() {
-  const { copilotMode, setCopilotMode } = useBo();
-  const { busy, send } = useCopilotChat();
+  const { selection, copilotMode, setCopilotMode } = useBo();
+  const { busy, send, msgs } = useCopilotChat();
   const [input, setInput] = useState("");
+  const listRef = useRef<HTMLDivElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  const sheetOpen = copilotMode === "docked";
+
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+  }, [msgs, busy, sheetOpen]);
+
+  useEffect(() => {
+    if (!sheetOpen) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setCopilotMode("hidden");
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sheetOpen, setCopilotMode]);
 
   if (copilotMode === "fullscreen") return null;
 
+  const watching =
+    selection.type === "agent" || selection.type === "dept" || selection.type === "connector"
+      ? selection.name
+      : "Ready when you are";
+
+  function openSheet() {
+    setCopilotMode("docked");
+  }
+
+  function collapse() {
+    setCopilotMode("hidden");
+  }
+
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex justify-center px-4">
-      <form
-        className="pointer-events-auto w-full max-w-xl"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const t = input.trim();
-          if (!t) return;
-          setInput("");
-          void send(t);
-        }}
-      >
-        <div className="flex items-center gap-3 rounded-full border border-[var(--leash-border)] bg-white px-4 py-3 shadow-[0_8px_30px_rgba(20,38,83,0.14)] focus-within:border-[var(--leash-blue)]">
-          <button
-            type="button"
-            className="text-[var(--leash-muted)]"
-            aria-label="Open co-pilot"
-            onClick={() => setCopilotMode("docked")}
+    <>
+      {sheetOpen && (
+        <button
+          type="button"
+          className="fixed inset-0 z-40 bg-[rgba(20,38,83,0.35)] revnu-scrim-in"
+          aria-label="Dismiss chat"
+          onClick={collapse}
+        />
+      )}
+
+      <div className="pointer-events-none fixed inset-x-0 bottom-5 z-50 flex flex-col items-center px-4">
+        {sheetOpen && (
+          <div
+            ref={wrapRef}
+            className="pointer-events-auto mb-3 flex flex-col overflow-hidden rounded-[16px] border border-[var(--leash-border)] bg-white shadow-[0_16px_48px_rgba(20,38,83,0.2)] revnu-sheet-in"
+            style={{ width: 400, height: 380, maxWidth: "92vw" }}
           >
-            ✦
-          </button>
-          <input
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Message Leash…"
-            disabled={busy}
-            className="min-w-0 flex-1 bg-transparent text-sm text-[var(--leash-navy)] outline-none placeholder:text-[var(--leash-muted)]"
-          />
-          <button
-            type="submit"
-            disabled={busy || !input.trim()}
-            className="grid h-9 w-9 place-items-center rounded-full bg-[var(--leash-navy)] text-white disabled:opacity-40"
-            aria-label="Send"
+            <header className="flex items-center gap-2 border-b border-[var(--leash-border)] px-3 py-2.5">
+              <div className="grid h-7 w-7 place-items-center rounded-full bg-[var(--leash-blue-soft)] text-xs">✦</div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 text-sm font-semibold text-[var(--leash-navy)]">
+                  Leash
+                  <span className="live-dot h-1.5 w-1.5 rounded-full bg-[var(--leash-ok)]" />
+                </div>
+                <div className="truncate text-[10px] text-[var(--leash-muted)]">{watching}</div>
+              </div>
+              <button
+                type="button"
+                className="rounded-[8px] px-2 py-1 text-xs text-[var(--leash-navy)] hover:bg-[var(--leash-canvas)]"
+                onClick={() => setCopilotMode("fullscreen")}
+                aria-label="Maximize"
+                title="Maximize"
+              >
+                ↗
+              </button>
+              <button
+                type="button"
+                className="rounded-[8px] px-2 py-1 text-xs text-[var(--leash-muted)] hover:bg-[var(--leash-canvas)]"
+                onClick={collapse}
+                aria-label="Minimize"
+              >
+                ✕
+              </button>
+            </header>
+            <ChatBody listRef={listRef} compact />
+          </div>
+        )}
+
+        <form
+          className="pointer-events-auto"
+          style={{ width: 350, maxWidth: "92vw" }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const t = input.trim();
+            if (!t) return;
+            setInput("");
+            openSheet();
+            void send(t);
+          }}
+        >
+          <div
+            className="flex items-center gap-2 rounded-full border border-[var(--leash-border)] bg-white px-3 shadow-[0_8px_30px_rgba(20,38,83,0.14)] transition-[border-color,box-shadow] duration-[250ms] ease-out focus-within:border-[var(--leash-blue)] focus-within:shadow-[0_8px_30px_rgba(31,69,230,0.2)]"
+            style={{ height: 48 }}
           >
-            ↑
-          </button>
-        </div>
-      </form>
-    </div>
+            <button
+              type="button"
+              className="grid h-8 w-8 shrink-0 place-items-center text-[var(--leash-muted)]"
+              aria-label="Open Leash chat"
+              onClick={openSheet}
+            >
+              ✦
+            </button>
+            <input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onFocus={openSheet}
+              onClick={openSheet}
+              placeholder="Message Leash…"
+              disabled={busy}
+              className="min-w-0 flex-1 bg-transparent text-sm text-[var(--leash-navy)] outline-none placeholder:text-[var(--leash-muted)]"
+            />
+            <button
+              type="submit"
+              disabled={busy || !input.trim()}
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--leash-navy)] text-white disabled:opacity-40"
+              aria-label="Send"
+            >
+              ↑
+            </button>
+          </div>
+        </form>
+      </div>
+    </>
   );
 }
