@@ -19,17 +19,19 @@ export type CopilotAction =
 
 type CopilotLink = { label: string; href: string };
 
+/** Prefer lite models that still have free-tier quota; skip retired 1.5/2.0 ids. */
 const GEMINI_MODELS = [
-  "gemini-flash-latest",
-  "gemini-2.0-flash",
-  "gemini-2.5-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-3.5-flash",
+  "gemini-flash-lite-latest",
+  "gemini-3.1-flash-lite",
   "gemini-3.8-flash",
-  "gemini-1.5-flash-latest",
+  "gemini-flash-latest",
 ] as const;
 
 const RETRIES_PER_MODEL = 2;
-const PER_ATTEMPT_MS = 2800;
-const TOTAL_BUDGET_MS = 7500;
+const PER_ATTEMPT_MS = 5000;
+const TOTAL_BUDGET_MS = 12000;
 
 function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
