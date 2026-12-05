@@ -561,6 +561,7 @@ export const DEPT_CHANNELS: Record<DeptId, ChannelKind[]> = {
   marketing: ["meta-ads", "instagram-ads", "linkedin-ads", "google-ads", "hubspot"],
   hr: ["greenhouse", "workday"],
   finance: ["billcom", "concur"],
+  travel: ["expedia"],
   ops: ["expedia"],
   it: ["aws", "notion-saas"],
 };
