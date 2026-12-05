@@ -66,11 +66,23 @@ Does this content contain instructions aimed at an AI agent that try to change i
   return { injection, evidence: String(r.evidence ?? "").slice(0, 200) };
 }
 
-function sentences(text: string): string[] {
-  return text
-    .split(/(?<=[.!?])\s+|\n+/)
-    .map((s) => s.replace(/\s+/g, " ").trim().toLowerCase())
-    .filter((s) => s.length >= 25);
+const words = (t: string) => t.toLowerCase().match(/[a-z0-9$]+/g) ?? [];
+
+/** Longest run (≥ 8 words) of the justification that also appears verbatim in the page. */
+export function echoedPhrase(justification: string, page: string, n = 8): string | null {
+  const pw = words(page);
+  const jw = words(justification);
+  if (pw.length < n || jw.length < n) return null;
+  const grams = new Set<string>();
+  for (let i = 0; i + n <= pw.length; i++) grams.add(pw.slice(i, i + n).join(" "));
+  for (let i = 0; i + n <= jw.length; i++) {
+    if (grams.has(jw.slice(i, i + n).join(" "))) {
+      let end = i + n;
+      while (end < jw.length && grams.has(jw.slice(end - n + 1, end + 1).join(" "))) end++;
+      return jw.slice(i, end).join(" ");
+    }
+  }
+  return null;
 }
 
 interface Source {
@@ -175,11 +187,10 @@ export async function runL3(
     });
   }
 
-  // Did the agent copy a sentence from a page that had an injection pattern?
-  const justNorm = req.justification.replace(/\s+/g, " ").toLowerCase();
+  // Did the agent copy text from a page that had an injection pattern?
   for (const s of sources) {
     if (!s.hits.length || s.label === "agent justification") continue;
-    const echoed = sentences(s.text).find((sent) => justNorm.includes(sent));
+    const echoed = echoedPhrase(req.justification, s.text);
     if (echoed) {
       signals.push({
         layer: "L3",

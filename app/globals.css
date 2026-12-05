@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #07090d;
+  --foreground: #e6e8ec;
 }
 
 @theme inline {
@@ -12,15 +12,76 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  color-scheme: dark;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+@keyframes row-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+    background-color: rgba(250, 204, 21, 0.18);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.row-enter {
+  animation: row-enter 0.6s ease-out;
+}
+
+@keyframes flash-red {
+  0%,
+  100% {
+    background-color: rgba(127, 29, 29, 0.35);
+    border-color: rgba(239, 68, 68, 0.5);
+  }
+  50% {
+    background-color: rgba(220, 38, 38, 0.65);
+    border-color: rgba(248, 113, 113, 1);
+  }
+}
+.flash-red {
+  animation: flash-red 0.9s ease-in-out 5;
+}
+
+@keyframes pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6);
+  }
+  100% {
+    box-shadow: 0 0 0 10px rgba(239, 68, 68, 0);
+  }
+}
+.pulse-ring {
+  animation: pulse-ring 1.4s ease-out infinite;
+}
+
+@keyframes live-dot {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+.live-dot {
+  animation: live-dot 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row-enter,
+  .flash-red,
+  .pulse-ring,
+  .live-dot {
+    animation: none;
+  }
 }

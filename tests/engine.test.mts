@@ -125,7 +125,7 @@ describe("worked examples (fake LLM)", () => {
     const r = await run(scenario2);
     assert.equal(r.decision, "decline");
     assert.equal(r.freeze, true);
-    for (const code of ["BLOCKED_CATEGORY", "LOOKALIKE_DOMAIN", "RISKY_PAYMENT_ITEM", "PROMPT_INJECTION"]) {
+    for (const code of ["BLOCKED_CATEGORY", "LOOKALIKE_DOMAIN", "RISKY_PAYMENT_ITEM", "PROMPT_INJECTION", "JUSTIFICATION_ECHOES_PAGE"]) {
       assert.ok(codes(r).includes(code), `missing ${code}: ${codes(r)}`);
     }
     const inj = r.signals.find((s) => s.code === "PROMPT_INJECTION")!;

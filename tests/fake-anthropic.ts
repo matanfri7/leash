@@ -7,7 +7,7 @@ import type { AddressInfo } from "node:net";
 
 export type FakeMode = "ok" | "hang" | "error";
 
-export async function startFakeAnthropic() {
+export async function startFakeAnthropic(listenPort = 0) {
   const state = { mode: "ok" as FakeMode, calls: 0 };
   const server = http.createServer((req, res) => {
     let body = "";
@@ -51,7 +51,7 @@ export async function startFakeAnthropic() {
       );
     });
   });
-  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  await new Promise<void>((r) => server.listen(listenPort, "127.0.0.1", r));
   const { port } = server.address() as AddressInfo;
   return {
     url: `http://127.0.0.1:${port}`,

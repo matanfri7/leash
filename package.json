@@ -9,7 +9,7 @@
     "lint": "eslint",
     "seed": "tsx scripts/seed.ts",
     "db:local": "tsx scripts/local-mongo.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "agent": "tsx agents/run.ts",
     "demo:1": "tsx agents/run.ts procure",
     "demo:2": "tsx agents/run.ts scam",

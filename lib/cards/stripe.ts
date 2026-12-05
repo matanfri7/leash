@@ -1,4 +1,4 @@
-import type { CardProvider, IssueCardInput, IssuedCard } from "./provider";
+import type { CardProvider, IssuedCard } from "./provider";
 
 /**
  * Stretch goal: Stripe Issuing (test mode) single-use virtual cards with a
@@ -8,7 +8,7 @@ import type { CardProvider, IssueCardInput, IssuedCard } from "./provider";
  */
 export class StripeCardProvider implements CardProvider {
   name = "stripe";
-  async issue(_input: IssueCardInput): Promise<IssuedCard> {
+  async issue(): Promise<IssuedCard> {
     throw new Error(
       "CARD_PROVIDER=stripe is a stretch goal and not implemented yet. Set CARD_PROVIDER=mock.",
     );
