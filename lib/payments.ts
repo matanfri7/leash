@@ -181,6 +181,7 @@ export async function processPayment(body: PayRequestBody): Promise<PayResponse>
     risk,
     status,
     enforced,
+    counterfactual: risk.color === "green" ? undefined : { state: "pending" },
     createdAt: new Date(),
   };
   await c.requests.insertOne(request);
