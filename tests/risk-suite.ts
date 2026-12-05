@@ -495,6 +495,21 @@ export const CASES: Case[] = [
       }),
   },
 
+  // ── L7 fleet ──
+  {
+    name: "split: another agent's $200 + this $150 at one merchant > $300 limit → +45",
+    expected: "yellow",
+    score: 45,
+    includes: ["SPLIT_PURCHASE"],
+    input: () =>
+      base({
+        agent: agent({ policy: { ...agent().policy, perTxLimit: 300 } }),
+        fleet: fleetWith({
+          requests: [past({ minAgo: 20, agentId: "other-bot", amount: 200, cart: [{ description: "DesignHub Enterprise seat", qty: 2, unitPrice: 100 }] })],
+        }),
+      }),
+  },
+
   // ── L4 behavior ──
   { name: "L4: repeat red + velocity → yellow", expected: "yellow", includes: ["REPEAT_RED", "HIGH_VELOCITY"], input: () => base({ recent: { lastWindow: 5, redRecent: 2 } }) },
 ];

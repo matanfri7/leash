@@ -27,6 +27,7 @@ function history(
  * TravelBot / TravelBot-2: median 400, MAD 105 → $780 gives z ≈ 2.44 (≤ 3).
  */
 const PROCURE_AMOUNTS = [40, 60, 75, 90, 120, 150, 150, 180, 225, 250, 300, 300, 350, 375, 400];
+const OPS_AMOUNTS = [80, 120, 150, 200, 250, 300, 350, 400];
 const TRAVEL_AMOUNTS = [210, 260, 300, 340, 380, 420, 460, 510, 560, 600];
 
 function travelPolicy(): Policy {
@@ -38,6 +39,7 @@ export function demoAgents(): Agent[] {
     {
       _id: "procurebot",
       name: "ProcureBot",
+      departmentId: "it",
       purpose: "Buys SaaS seats and software subscriptions for internal teams.",
       status: "active",
       policy: { perTxLimit: 1000, dailyLimit: 2000, blockedCategories: BLOCKED, blockedDomains: [] },
@@ -52,6 +54,7 @@ export function demoAgents(): Agent[] {
     {
       _id: "travelbot",
       name: "TravelBot",
+      departmentId: "travel",
       purpose: "Books flights for employee business travel.",
       status: "active",
       policy: travelPolicy(),
@@ -62,12 +65,24 @@ export function demoAgents(): Agent[] {
     {
       _id: "travelbot-2",
       name: "TravelBot-2",
+      departmentId: "travel",
       purpose: "Books hotels and ground travel for team offsites.",
       status: "active",
       policy: travelPolicy(),
       reputation: 50,
       enforce: false,
       history: history(TRAVEL_AMOUNTS, ["skybridge-air.test", "metroline-rail.test"], "travel"),
+    },
+    {
+      _id: "opsbot",
+      name: "OpsBot",
+      departmentId: "ops",
+      purpose: "Buys office furniture and supplies for Operations.",
+      status: "active",
+      enforce: false,
+      policy: { perTxLimit: 1000, dailyLimit: 2000, blockedCategories: BLOCKED, blockedDomains: [] },
+      reputation: 50,
+      history: history(OPS_AMOUNTS, ["inkwell-supply.test"], "office"),
     },
   ];
 }
@@ -91,6 +106,26 @@ export function demoMandates(): IntentMandate[] {
       task: "Book cheapest economy flight NYC→SFO on Dec 12",
       budget: 500,
       allowedCategories: ["travel"],
+      spent: 0,
+      expiresAt,
+      createdBy: "dana@finance (demo)",
+    },
+    {
+      _id: "m-procure-desks",
+      agentId: "procurebot",
+      task: "Buy standing desks for the new Berlin office",
+      budget: 600,
+      allowedCategories: ["office"],
+      spent: 0,
+      expiresAt,
+      createdBy: "dana@finance (demo)",
+    },
+    {
+      _id: "m-ops-desks",
+      agentId: "opsbot",
+      task: "Buy standing desks for the new Berlin office",
+      budget: 600,
+      allowedCategories: ["office"],
       spent: 0,
       expiresAt,
       createdBy: "dana@finance (demo)",
@@ -166,7 +201,7 @@ export async function seedDemo(c: Collections) {
   const vectorIndex = await ensureVectorIndex(c).catch((e) => `unavailable: ${e instanceof Error ? e.message : e}`);
 
   return {
-    agents: 3,
+    agents: demoAgents().length,
     mandates: demoMandates().length,
     registry: demoRegistry().length,
     subscriptions: demoSubscriptions().length,

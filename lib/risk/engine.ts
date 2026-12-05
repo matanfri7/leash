@@ -15,6 +15,7 @@ import { isSuspiciousMerchant, runL2 } from "./l2-merchant";
 import { classifyInjection, runL3, type Classifier } from "./l3-manipulation";
 import { runL4, type RecentActivity } from "./l4-behavior";
 import { runL6 } from "./l6-duplicates";
+import { runL7 } from "./l7-fleet";
 import type { FleetContext } from "./fleet-context";
 import { RISK_CONFIG, yellowThreshold, type RiskConfig } from "./risk-config";
 
@@ -139,6 +140,7 @@ export async function evaluate(input: EngineInput): Promise<RiskResult> {
   if (input.fleet) {
     const fleet = input.fleet;
     layers.push(coreLayer("L6", "Duplicate check", cfg, () => runL6(req, agent, mandate, fleet, cfg)));
+    layers.push(coreLayer("L7", "Fleet check", cfg, () => runL7(req, agent, fleet, cfg)));
   }
   for (const e of input.enrichers ?? []) layers.push(enrichLayer(e, input, cfg));
 

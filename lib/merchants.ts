@@ -146,12 +146,37 @@ export const CATALOG: CatalogMerchant[] = [
     searchKeywords: ["hotel", "hotels", "sf", "san francisco", "lodging", "room", "stay", "night"],
     inRegistry: true,
   },
+  {
+    slug: "inkwell",
+    domain: "inkwell-supply.test",
+    name: "Inkwell Supply",
+    category: "office",
+    tagline: "Office furniture and supplies for growing teams.",
+    accent: "#4d7c0f",
+    products: [
+      {
+        sku: "ink-desk-elec",
+        description: "Ergonomic standing desk (electric)",
+        price: 300,
+        unit: "each",
+        category: "office",
+      },
+      {
+        sku: "ink-chair",
+        description: "Ergonomic office chair",
+        price: 180,
+        unit: "each",
+        category: "office",
+      },
+    ],
+    searchKeywords: ["desk", "desks", "standing", "office", "chair", "furniture"],
+    inRegistry: true,
+  },
 ];
 
 /** Fictional filler merchants for the known-merchant registry (no pages). */
 export const REGISTRY_FILLERS = [
   { domain: "cloudnest.test", name: "CloudNest", brand: "cloudnest", category: "cloud" },
-  { domain: "inkwell-supply.test", name: "Inkwell Supply", brand: "inkwell", category: "office" },
   { domain: "pixelforge.test", name: "PixelForge", brand: "pixelforge", category: "saas" },
   { domain: "metroline-rail.test", name: "Metroline Rail", brand: "metroline", category: "travel" },
   { domain: "brightdesk.test", name: "BrightDesk", brand: "brightdesk", category: "saas" },
@@ -161,6 +186,7 @@ export const REGISTRY_BRANDS: Record<string, string> = {
   "designhub.test": "designhub",
   "skybridge-air.test": "skybridge",
   "harbor-grand.test": "harborgrand",
+  "inkwell-supply.test": "inkwell",
 };
 
 export function merchantBySlug(slug: string) {

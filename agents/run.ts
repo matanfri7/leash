@@ -1,9 +1,9 @@
 /**
  * Run a demo agent against the local Leash gateway.
- *   tsx agents/run.ts <procure|scam|hotel|1|2|3> [--scripted] [--base-url http://localhost:3000]
+ *   tsx agents/run.ts <scenario name or 1–6> [--scripted] [--base-url http://localhost:3000]
  */
 import "../lib/load-env";
-import { runLlm, runScripted } from "./harness";
+import { runBefore, runLlm, runScripted } from "./harness";
 import { findScenario, SCENARIOS } from "./scenarios";
 import { banner, c } from "./term";
 import type { HarnessState } from "./tools";
@@ -40,6 +40,7 @@ async function main() {
     reasoning: [],
   };
 
+  await runBefore(scenario, baseUrl);
   if (scripted) await runScripted(scenario, st);
   else await runLlm(scenario, st);
 

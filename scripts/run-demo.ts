@@ -5,7 +5,7 @@
  * Exits 1 if any scenario's color or required signal is wrong.
  */
 import "../lib/load-env";
-import { runScripted } from "../agents/harness";
+import { runBefore, runScripted } from "../agents/harness";
 import { SCENARIOS } from "../agents/scenarios";
 import type { HarnessState } from "../agents/tools";
 import type { Color, PaymentRequest } from "../lib/types";
@@ -48,6 +48,7 @@ async function main() {
     const log = console.log;
     if (quiet) console.log = () => {};
     try {
+      await runBefore(s, BASE);
       await runScripted(s, st);
     } finally {
       console.log = log;

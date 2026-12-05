@@ -32,16 +32,31 @@ function substitute(input: Record<string, unknown>, st: HarnessState): Record<st
   return out;
 }
 
+/** Runs a scenario's prelude (another agent, always scripted) with its own harness state. */
+export async function runBefore(s: Scenario, baseUrl: string) {
+  if (!s.before) return;
+  const b = s.before;
+  const st: HarnessState = { baseUrl, agentId: b.agentId, mandateId: b.mandateId, agentName: b.agentName, visitedPages: [], reasoning: [] };
+  console.log(c.magenta(`\n── first: ${b.agentName} ──`));
+  await replay(b.agentName, b.steps(baseUrl), st);
+  console.log(c.magenta(`\n── then: ${s.agentName} ──`));
+  return st;
+}
+
 /** Replays a fixed tool sequence without the LLM (stage-safe fallback). */
 export async function runScripted(s: Scenario, st: HarnessState) {
-  for (const step of s.scripted(st.baseUrl)) {
+  await replay(s.agentName, s.scripted(st.baseUrl), st);
+}
+
+async function replay(agentName: string, steps: ReturnType<Scenario["scripted"]>, st: HarnessState) {
+  for (const step of steps) {
     const input = substitute(step.input, st);
     if (!input) continue; // e.g. checkout with no approved ticket
     if (step.think) {
       console.log(`\n${c.cyan("💭 " + step.think)}`);
       st.reasoning.push(step.think);
     }
-    printToolCall(s.agentName, step.tool, input);
+    printToolCall(agentName, step.tool, input);
     await runTool(st, step.tool, input);
     if (step.tool === "finish") break;
   }

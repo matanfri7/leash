@@ -59,7 +59,7 @@ Updated as each item lands (one commit per item).
 
 | # | Item | Status | Notes |
 |---|---|---|---|
-| 22 | SPLIT_PURCHASE | TODO | |
+| 22 | SPLIT_PURCHASE | DONE | `lib/risk/l7-fleet.ts` `runL7()`: 2+ requests (any agents) to one merchant within 60 min, each under the per-transaction limit but summing above it → +45, with the other requests linked. Scenario 6 (`npm run demo:6`): ProcureBot then OpsBot each buy 2 × $300 desks at Inkwell Supply. New agent OpsBot, Inkwell storefront `/m/inkwell`, scenario preludes (`before`) in the harness |
 | 23 | PRICE_ABOVE_FLEET_HISTORY | TODO | |
 | 24 | COORDINATED_TARGETING + quarantine | TODO | |
 | 25 | DEPARTMENT_BUDGET | TODO | |
@@ -82,7 +82,7 @@ Updated as each item lands (one commit per item).
 | 3 | TravelBot-2 hotel over budget → yellow | PARTIAL | Exists (review) |
 | 4 | TravelBot-2 sister scam → red via fleet memory | TODO | |
 | 5 | ProcureBot re-requests → red DUPLICATE_REQUEST | DONE | `agents/scenarios.ts` "retry" |
-| 6 | Split purchase → SPLIT_PURCHASE | TODO | |
+| 6 | Split purchase → SPLIT_PURCHASE | DONE | `agents/scenarios.ts` "split" (red: SPLIT_PURCHASE + CROSS_AGENT_DUPLICATE) |
 | – | `/api/reset` reseeds everything | PARTIAL | Reseeds the 6 current collections only |
 
 ## Finish

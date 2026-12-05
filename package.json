@@ -20,7 +20,8 @@
     "db:indexes": "tsx scripts/create-indexes.ts",
     "mcp": "tsx scripts/mcp-server.ts",
     "demo:5": "tsx agents/run.ts retry",
-    "demo:all": "tsx scripts/run-demo.ts"
+    "demo:all": "tsx scripts/run-demo.ts",
+    "demo:6": "tsx agents/run.ts split"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",
