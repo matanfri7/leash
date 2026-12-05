@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ChannelLogo } from "@/components/brand/ChannelLogos";
 import { ServiceLogo } from "@/components/brand/ServiceLogos";
 import { useBo } from "@/components/shell/BoContext";
@@ -29,7 +29,13 @@ const HARDNESS: { id: ProtectionHardness; label: string; blurb: string }[] = [
   { id: "lock", label: "Lock", blurb: "Every payment needs human approve" },
 ];
 
-export default function AddAgentModal({ deptId: initialDept, open, onClose }: Props) {
+/** Unmount when closed so reopen remounts with fresh defaults (no sync effects). */
+export default function AddAgentModal({ deptId, open, onClose }: Props) {
+  if (!open) return null;
+  return <AddAgentForm key={deptId} deptId={deptId} onClose={onClose} />;
+}
+
+function AddAgentForm({ deptId: initialDept, onClose }: { deptId: DeptId; onClose: () => void }) {
   const { addAgent, connectors, openConnect } = useBo();
   const [name, setName] = useState("");
   const [deptId, setDeptId] = useState<DeptId>(initialDept);
@@ -43,25 +49,6 @@ export default function AddAgentModal({ deptId: initialDept, open, onClose }: Pr
   const [hardness, setHardness] = useState<ProtectionHardness>("guard");
   const [enableProtect, setEnableProtect] = useState(true);
 
-  useEffect(() => {
-    if (!open) return;
-    setDeptId(initialDept);
-    setChannel(DEPT_DEFAULT_CHANNEL[initialDept]);
-    setName("");
-    setBudget(4000);
-    setDailyCap(800);
-    setPeriodDays(30);
-    setFlagThresholdPct(75);
-    setRequireReviewAbove(400);
-    setHardness("guard");
-    setEnableProtect(true);
-  }, [open, initialDept]);
-
-  useEffect(() => {
-    const allowed = DEPT_CHANNELS[deptId];
-    if (!allowed.includes(channel)) setChannel(DEPT_DEFAULT_CHANNEL[deptId]);
-  }, [deptId, channel]);
-
   const connected = useMemo(() => {
     const map = new Map(connectors.map((c) => [c.id, c.status === "connected"]));
     return AGENT_PLATFORMS.map((p) => ({
@@ -73,8 +60,6 @@ export default function AddAgentModal({ deptId: initialDept, open, onClose }: Pr
 
   const channels = DEPT_CHANNELS[deptId];
   const selectedOk = connected.find((c) => c.id === platform)?.ok;
-
-  if (!open) return null;
 
   function submit() {
     if (!selectedOk || !name.trim()) return;
@@ -138,7 +123,12 @@ export default function AddAgentModal({ deptId: initialDept, open, onClose }: Pr
               <button
                 key={d.id}
                 type="button"
-                onClick={() => setDeptId(d.id)}
+                onClick={() => {
+                  setDeptId(d.id);
+                  if (!DEPT_CHANNELS[d.id].includes(channel)) {
+                    setChannel(DEPT_DEFAULT_CHANNEL[d.id]);
+                  }
+                }}
                 className={`rounded-[9px] px-2.5 py-1.5 text-xs font-semibold ring-1 ${
                   deptId === d.id
                     ? "bg-[var(--leash-navy)] text-white ring-[var(--leash-navy)]"

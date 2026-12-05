@@ -152,10 +152,11 @@ export function BoProvider({ children }: { children: ReactNode }) {
   const [spendToday, setSpendToday] = useState(1680);
   const deptTickRef = useRef(0);
 
-  // Hydrate demo store from localStorage once on the client
+  // Hydrate demo store from localStorage once on the client (external store → React state)
   useEffect(() => {
     const saved = loadBoPersisted();
     if (saved) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional one-shot localStorage hydrate
       setAgents(saved.agents);
       setPurchases(saved.purchases);
       setConnectors(saved.connectors);

@@ -220,7 +220,9 @@ export default function AgentDetail() {
         </div>
       </header>
 
-      {fa && <FleetEditor agent={fa} onSave={(patch) => updateAgent(fa.id, patch)} />}
+      {fa && (
+        <FleetEditor key={fa.id} agent={fa} onSave={(patch) => updateAgent(fa.id, patch)} />
+      )}
 
       <section className="space-y-2">
         <h2 className="text-sm font-semibold text-[var(--leash-navy)]">Budget</h2>
@@ -338,19 +340,6 @@ function FleetEditor({
   const [hardness, setHardness] = useState(agent.settings.hardness);
   const [prot, setProt] = useState(agent.protected);
   const [saved, setSaved] = useState(false);
-
-  useEffect(() => {
-    setName(agent.name);
-    setPlatform(agent.platform);
-    setChannel(agent.channel);
-    setBudget(agent.budget);
-    setDailyCap(agent.settings.dailyCap);
-    setPeriodDays(agent.settings.periodDays);
-    setFlagThresholdPct(agent.settings.flagThresholdPct);
-    setRequireReviewAbove(agent.settings.requireReviewAbove);
-    setHardness(agent.settings.hardness);
-    setProt(agent.protected);
-  }, [agent]);
 
   const channels = DEPT_CHANNELS[agent.deptId];
 

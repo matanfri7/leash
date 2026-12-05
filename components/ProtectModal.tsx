@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ChannelLogo } from "@/components/brand/ChannelLogos";
 import { useBo } from "@/components/shell/BoContext";
 import {
@@ -44,6 +44,7 @@ export default function ProtectModal() {
   if (editing) {
     return (
       <SettingsEditor
+        key={`${agent.id}-${protectModal.intent}`}
         title={protectModal.intent === "protect" ? "Protect agent" : "Protection settings"}
         confirmLabel={protectModal.intent === "protect" ? "Protect with these rules" : "Save settings"}
         agentName={agent.name}
@@ -148,8 +149,6 @@ function SettingsEditor({
   enableProtect: boolean;
 }) {
   const [draft, setDraft] = useState<ProtectionSettings>(settings);
-
-  useEffect(() => setDraft(settings), [settings]);
 
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[rgba(20,38,83,0.4)] p-4">

@@ -342,7 +342,7 @@ export async function POST(req: Request) {
   const message = (body.message || "").trim();
   if (!message) return NextResponse.json({ error: "empty" }, { status: 400 });
 
-  let actions = ensureBoActions(message, extractActions(message));
+  const actions = ensureBoActions(message, extractActions(message));
   const links = linksForActions(actions);
   const key =
     process.env.GEMINI_API_KEY?.trim() ||
