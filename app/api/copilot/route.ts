@@ -20,9 +20,10 @@ export type CopilotAction =
 type CopilotLink = { label: string; href: string };
 
 const GEMINI_MODELS = [
-  "gemini-3.8-flash",
+  "gemini-flash-latest",
   "gemini-2.0-flash",
-  "gemini-1.5-flash",
+  "gemini-2.5-flash",
+  "gemini-3.8-flash",
   "gemini-1.5-flash-latest",
 ] as const;
 
@@ -222,12 +223,17 @@ async function geminiOnce(
   timeoutMs = PER_ATTEMPT_MS,
 ) {
   const system = `You are Leash AI, a helpful assistant inside the Leash payment-control backoffice.
-You MAY answer ANY question (weather, strategy, efficiency tips, general knowledge, jokes) using your normal knowledge.
-For Leash backoffice facts (spend, budgets, agents, flags, held exceptions, connectors):
-- Use ONLY the BO snapshot JSON. Never invent agents, spend, merchants, flags, or connectors.
-- Prefer "Protected". No card numbers. No em dashes.
-UI actions the client can run: total_spend, list_flags, list_held, approve_held, deny_held, open_protect, protect_all, navigate.
-Keep answers concise (≤120 words). When BO data is relevant, cite the snapshot numbers.
+
+GENERAL KNOWLEDGE (required when asked):
+- Answer ANY world question freely: weather, news, strategy, efficiency, science, jokes, definitions, how-tos.
+- Do not refuse general questions. Do not say you only know Leash data when the user asks about the world.
+- Keep general answers concise (≤150 words). No em dashes.
+
+LEASH BACKOFFICE FACTS:
+- For spend, budgets, agents, flags, held exceptions, connectors: use ONLY the BO snapshot JSON. Never invent those.
+- Prefer "Protected". No card numbers.
+- UI actions the client can run: total_spend, list_flags, list_held, approve_held, deny_held, open_protect, protect_all, navigate.
+
 Selection: ${JSON.stringify(selection ?? {})}
 Fleet: ${fleetSummary ?? "n/a"}
 BO snapshot: ${JSON.stringify(snap ?? {})}`;

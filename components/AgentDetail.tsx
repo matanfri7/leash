@@ -4,14 +4,23 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type { Agent, Mandate, PaymentRequest } from "@/lib/types";
-import { money, ScorePill, StatusBadge, timeOf, TrustBar } from "./ui";
+import { money, StatusBadge, timeOf, TrustBar } from "./ui";
 import { useBo } from "@/components/shell/BoContext";
-import { demoPurchasesForBeId, INITIAL_AGENTS, type Purchase } from "@/lib/demo/fleet";
+import {
+  CHANNEL_LABEL,
+  PLATFORM_LABEL,
+  demoPurchasesForBeId,
+  type FleetAgent,
+  type Purchase,
+} from "@/lib/demo/fleet";
+import { ChannelLogo } from "@/components/brand/ChannelLogos";
+import { ServiceLogo } from "@/components/brand/ServiceLogos";
 
 interface Detail {
   agent: Agent;
   mandates: Mandate[];
   requests: PaymentRequest[];
+  fleet?: FleetAgent;
 }
 
 function purchaseToRequest(p: Purchase, agentId: string): PaymentRequest {
@@ -44,16 +53,59 @@ function purchaseToRequest(p: Purchase, agentId: string): PaymentRequest {
   };
 }
 
+function fleetToDetail(fleet: FleetAgent, purchases: Purchase[]): Detail {
+  const end = new Date();
+  end.setDate(end.getDate() + (fleet.settings.periodDays || 30));
+  const agent: Agent = {
+    _id: fleet.id,
+    name: fleet.name,
+    purpose: `${PLATFORM_LABEL[fleet.platform]} agent · ${CHANNEL_LABEL[fleet.channel]} · ${fleet.deptId}`,
+    status: fleet.status === "frozen" ? "frozen" : "active",
+    policy: {
+      perTxLimit: fleet.settings.requireReviewAbove,
+      dailyLimit: fleet.settings.dailyCap,
+      blockedCategories: [],
+      blockedDomains: [],
+    },
+    trust: fleet.protected ? 72 : 48,
+    history: [],
+  };
+  const mandate: Mandate = {
+    _id: `m-${fleet.id}`,
+    agentId: fleet.id,
+    task: `Protect ${fleet.name} spend on ${CHANNEL_LABEL[fleet.channel]}`,
+    budget: fleet.budget,
+    allowedCategories: ["software", "ads", "travel", "saas"],
+    spent: Math.round(fleet.spent),
+    expiresAt: end,
+    createdBy: "leash-demo",
+  };
+  const rows = purchases
+    .filter((p) => p.agentId === fleet.id)
+    .sort((a, b) => b.at - a.at);
+  const viaBe = rows.length ? rows : demoPurchasesForBeId(fleet.beId ?? fleet.id, purchases);
+  return {
+    agent,
+    mandates: [mandate],
+    requests: viaBe.map((p) => purchaseToRequest(p, fleet.id)),
+    fleet,
+  };
+}
+
 export default function AgentDetail() {
   const { id } = useParams<{ id: string }>();
-  const { purchases } = useBo();
-  const [data, setData] = useState<Detail | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { purchases, agents } = useBo();
+  const [apiData, setApiData] = useState<Detail | null>(null);
+  const [apiError, setApiError] = useState<string | null>(null);
 
-  const demoRows = useMemo(() => demoPurchasesForBeId(id, purchases), [id, purchases]);
-  const fleetMatch = useMemo(
-    () => INITIAL_AGENTS.filter((a) => a.beId === id || a.id === id),
-    [id],
+  const fleet = useMemo(
+    () => agents.find((a) => a.id === id || a.beId === id),
+    [agents, id],
+  );
+
+  const localData = useMemo(
+    () => (fleet ? fleetToDetail(fleet, purchases) : null),
+    [fleet, purchases],
   );
 
   useEffect(() => {
@@ -64,34 +116,51 @@ export default function AgentDetail() {
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
         if (!stop) {
-          setData(json);
-          setError(null);
+          setApiData(json);
+          setApiError(null);
         }
       } catch (e) {
-        if (!stop) setError(e instanceof Error ? e.message : String(e));
+        if (!stop) {
+          setApiError(e instanceof Error ? e.message : String(e));
+          setApiData(null);
+        }
       }
     }
     load();
-    const t = setInterval(load, 2000);
+    const t = setInterval(load, 4000);
     return () => {
       stop = true;
       clearInterval(t);
     };
   }, [id]);
 
-  if (error && !data) return <p className="p-8 text-rose-600">Error: {error}</p>;
-  if (!data) return <p className="p-8 text-[var(--leash-muted)]">Loading…</p>;
+  // Prefer live fleet BO data when API misses (most demo agents)
+  const data = localData ?? apiData;
+  if (!data) {
+    if (apiError) {
+      return (
+        <div className="p-8">
+          <p className="text-rose-600">Agent not found for id “{id}”.</p>
+          <Link href="/" className="mt-3 inline-block text-sm font-medium text-[var(--leash-blue)]">
+            ← Home
+          </Link>
+        </div>
+      );
+    }
+    return <p className="p-8 text-[var(--leash-muted)]">Loading…</p>;
+  }
 
   const { agent, mandates } = data;
-  const apiRequests = data.requests ?? [];
   const requests =
-    apiRequests.length > 0
-      ? apiRequests
-      : demoRows.map((p) => purchaseToRequest(p, agent._id));
+    (localData?.requests?.length ? localData.requests : null) ??
+    (apiData?.requests?.length ? apiData.requests : null) ??
+    data.requests ??
+    [];
   const frozen = agent.status === "frozen";
+  const fa = data.fleet ?? fleet;
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-5 p-6">
+    <div className="mx-auto w-full max-w-3xl space-y-5 p-6 pb-28">
       <Link href="/" className="text-sm font-medium text-[var(--leash-blue)] hover:underline">
         ← Home
       </Link>
@@ -100,75 +169,80 @@ export default function AgentDetail() {
           frozen ? "ring-rose-300" : "ring-[var(--leash-border)]"
         }`}
       >
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-bold text-[var(--leash-navy)]">{agent.name}</h1>
-          <span
-            className={`rounded-[9px] px-2 py-0.5 text-[11px] font-bold ${
-              frozen ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-800"
-            }`}
-          >
-            {frozen ? "FROZEN" : "ACTIVE"}
-          </span>
+        <div className="flex flex-wrap items-center gap-3">
+          {fa && <ChannelLogo kind={fa.channel} size={40} />}
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-2xl font-bold text-[var(--leash-navy)]">{agent.name}</h1>
+              <span
+                className={`rounded-[9px] px-2 py-0.5 text-[11px] font-bold ${
+                  frozen ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-800"
+                }`}
+              >
+                {frozen ? "FROZEN" : fa?.protected ? "PROTECTED" : "ACTIVE"}
+              </span>
+            </div>
+            <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-[var(--leash-muted)]">
+              {fa && <ServiceLogo kind={fa.platform} size={14} />}
+              {agent.purpose}
+            </p>
+          </div>
         </div>
-        <p className="mt-1 text-sm text-[var(--leash-muted)]">{agent.purpose}</p>
-        {fleetMatch.length > 0 && (
-          <p className="mt-2 text-xs text-[var(--leash-muted)]">
-            Linked demo agents: {fleetMatch.map((a) => a.name).join(" · ")}
-          </p>
-        )}
         <div className="mt-4 max-w-xs">
           <TrustBar trust={agent.trust} />
         </div>
       </header>
 
-      <section className="rounded-[12px] bg-white p-4 shadow-sm ring-1 ring-[var(--leash-border)]">
-        <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--leash-muted)]">
-          Budgets
-        </h2>
-        {mandates.length === 0 && (
-          <p className="text-sm text-[var(--leash-muted)]">No active mandates.</p>
-        )}
+      <section className="space-y-2">
+        <h2 className="text-sm font-semibold text-[var(--leash-navy)]">Budget</h2>
         {mandates.map((m) => (
-          <div key={m._id} className="text-sm text-[var(--leash-navy)]">
-            {m.task}
-            <div className="text-xs text-[var(--leash-muted)]">
-              {money(m.spent)} / {money(m.budget)}
+          <div
+            key={m._id}
+            className="rounded-[12px] bg-white p-4 shadow-sm ring-1 ring-[var(--leash-border)]"
+          >
+            <div className="text-sm font-medium text-[var(--leash-navy)]">{m.task}</div>
+            <div className="mt-2 flex justify-between font-mono text-sm">
+              <span>{money(m.spent)}</span>
+              <span className="text-[var(--leash-muted)]">{money(m.budget)}</span>
+            </div>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--leash-canvas)]">
+              <div
+                className="h-full rounded-full bg-[var(--leash-blue)]"
+                style={{ width: `${Math.min(100, (m.spent / Math.max(1, m.budget)) * 100)}%` }}
+              />
             </div>
           </div>
         ))}
       </section>
 
-      <section className="rounded-[12px] bg-white p-4 shadow-sm ring-1 ring-[var(--leash-border)]">
-        <div className="mb-3 flex items-baseline justify-between gap-2">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--leash-muted)]">
-            Requests
-          </h2>
-          <span className="text-[11px] text-[var(--leash-muted)]">
-            {requests.length} inside this agent
-            {apiRequests.length === 0 && demoRows.length > 0 ? " · demo registry" : ""}
-          </span>
-        </div>
-        {requests.length === 0 ? (
-          <p className="rounded-[9px] bg-[var(--leash-canvas)] px-3 py-4 text-center text-sm text-[var(--leash-muted)]">
-            No payment requests yet.
-          </p>
-        ) : (
-          <ul className="divide-y divide-[var(--leash-border)]">
-            {requests.map((r) => (
-              <li key={r._id} className="flex flex-wrap items-center gap-2 py-2.5 text-sm first:pt-0 last:pb-0">
-                <span className="font-mono text-[11px] text-[var(--leash-muted)]">
-                  {timeOf(r.createdAt)}
-                </span>
-                <span className="min-w-0 flex-1 truncate font-medium text-[var(--leash-navy)]">
-                  {r.merchant.name}
-                </span>
-                <span className="font-mono text-[var(--leash-navy)]">{money(r.amount)}</span>
-                <ScorePill score={r.risk.score} decision={r.risk.decision} />
-                <StatusBadge status={r.status} />
-              </li>
-            ))}
-          </ul>
-        )}
+      <section className="space-y-2">
+        <h2 className="text-sm font-semibold text-[var(--leash-navy)]">
+          Expenditures ({requests.length})
+        </h2>
+        <ul className="space-y-2">
+          {requests.length === 0 && (
+            <li className="rounded-[12px] bg-white p-4 text-sm text-[var(--leash-muted)] ring-1 ring-[var(--leash-border)]">
+              No purchases yet for this agent.
+            </li>
+          )}
+          {requests.map((r) => (
+            <li
+              key={r._id}
+              className="flex items-center gap-3 rounded-[12px] bg-white px-4 py-3 shadow-sm ring-1 ring-[var(--leash-border)]"
+            >
+              <span className="font-mono text-sm font-semibold text-[var(--leash-navy)]">
+                {money(r.amount)}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-sm text-[var(--leash-muted)]">
+                {r.merchant.name}
+              </span>
+              <StatusBadge status={r.status} />
+              <span className="hidden font-mono text-[10px] text-[var(--leash-muted)] sm:inline">
+                {timeOf(new Date(r.createdAt).getTime())}
+              </span>
+            </li>
+          ))}
+        </ul>
       </section>
     </div>
   );

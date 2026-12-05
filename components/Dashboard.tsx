@@ -456,7 +456,7 @@ export default function Dashboard() {
 function AgentChip({ agent, delay }: { agent: FleetAgent; delay: number }) {
   const { openProtectModal, select, setMapView } = useBo();
   const pct = Math.min(100, Math.round((agent.spent / Math.max(1, agent.budget)) * 100));
-  const detailHref = `/agents/${agent.beId ?? agent.id}`;
+  const detailHref = `/agents/${agent.id}`;
 
   return (
     <div

@@ -8,6 +8,7 @@ import { useBo } from "@/components/shell/BoContext";
 import {
   CHANNEL_LABEL,
   DEPTS,
+  PLATFORM_LABEL,
   agentsInDept,
   deptSpend,
   type DeptId,
@@ -150,44 +151,42 @@ function AgentRow({
 }) {
   const pct = Math.min(100, (agent.spent / Math.max(1, agent.budget)) * 100);
   return (
-    <div className="rounded-[12px] bg-white p-4 shadow-sm ring-1 ring-[var(--leash-border)]">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <button type="button" onClick={onOpen} className="flex min-w-0 items-center gap-2 text-left">
-          <ChannelLogo kind={agent.channel} size={32} />
-          <div>
-            <div className="font-semibold text-[var(--leash-navy)] hover:underline">{agent.name}</div>
+    <div className="rounded-[12px] bg-white p-3 shadow-sm ring-1 ring-[var(--leash-border)]">
+      <div className="flex items-center gap-2">
+        <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+          <ChannelLogo kind={agent.channel} size={28} />
+          <div className="min-w-0">
+            <div className="truncate font-semibold text-[var(--leash-navy)] hover:underline">{agent.name}</div>
             <div className="flex items-center gap-1 text-xs text-[var(--leash-muted)]">
               <ServiceLogo kind={agent.platform} size={12} />
-              {agent.platform} · {CHANNEL_LABEL[agent.channel]}
+              {PLATFORM_LABEL[agent.platform]} · {CHANNEL_LABEL[agent.channel]}
             </div>
           </div>
         </button>
-        <div className="flex items-center gap-2">
-          <Link
-            href={`/agents/${agent.beId ?? agent.id}`}
-            className="rounded-[9px] bg-[var(--leash-navy)] px-2.5 py-1 text-[11px] font-semibold text-white"
-          >
-            Detail
-          </Link>
-          <button
-            type="button"
-            onClick={onProtect}
-            className={`rounded-[9px] px-2.5 py-1 text-[11px] font-bold ${
-              agent.protected
-                ? "bg-[var(--leash-blue)] text-white"
-                : "bg-[var(--leash-canvas)] text-[var(--leash-muted)] ring-1 ring-[var(--leash-border)]"
-            }`}
-          >
-            {agent.protected ? "Protected" : "Unprotected"}
-          </button>
+        <Link
+          href={`/agents/${agent.id}`}
+          className="shrink-0 rounded-[9px] bg-[var(--leash-navy)] px-2.5 py-1 text-[11px] font-semibold text-white"
+        >
+          Detail
+        </Link>
+        <button
+          type="button"
+          onClick={onProtect}
+          className={`shrink-0 rounded-[9px] px-2.5 py-1 text-[11px] font-bold ${
+            agent.protected
+              ? "bg-[var(--leash-blue)] text-white"
+              : "bg-[var(--leash-canvas)] text-[var(--leash-muted)] ring-1 ring-[var(--leash-border)]"
+          }`}
+        >
+          {agent.protected ? "Protected" : "Unprotected"}
+        </button>
+      </div>
+      <div className="mt-2 flex items-center justify-between gap-2 font-mono text-xs">
+        <span className="text-[var(--leash-navy)]">{money(Math.round(agent.spent))}</span>
+        <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--leash-canvas)]">
+          <div className="h-full rounded-full bg-[var(--leash-blue)]" style={{ width: `${pct}%` }} />
         </div>
-      </div>
-      <div className="mt-3 flex justify-between font-mono text-sm">
-        <span>{money(agent.spent)}</span>
         <span className="text-[var(--leash-muted)]">{money(agent.budget)}</span>
-      </div>
-      <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--leash-canvas)]">
-        <div className="h-full rounded-full bg-[var(--leash-blue)]" style={{ width: `${pct}%` }} />
       </div>
     </div>
   );
