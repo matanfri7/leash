@@ -1,3 +1,4 @@
+import { clearDemoRuns } from "@/app/api/demo/run/route";
 import { cols } from "@/lib/db";
 import { handle } from "@/lib/http";
 import { seedDemo } from "@/lib/seed";
@@ -8,6 +9,7 @@ import { seedDemo } from "@/lib/seed";
  */
 export async function POST() {
   return handle(async () => {
+    clearDemoRuns();
     try {
       const seeded = await seedDemo(await cols());
       return { ok: true, mode: "engine" as const, seeded };

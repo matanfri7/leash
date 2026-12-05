@@ -50,19 +50,31 @@ export default function RunDemoButton({ compact = false }: { compact?: boolean }
     setPhase("running");
     for (const [i, s] of STEPS.entries()) {
       setCurrent(i);
-      let res: Result;
-      try {
-        const r = await fetch("/api/demo/run", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ scenario: s.key, wait: true }),
-        });
-        const j = (await r.json().catch(() => ({}))) as Partial<Result> & { error?: string };
-        res = r.ok
-          ? { key: s.key, color: j.color ?? null, score: j.score ?? null, requestId: j.requestId ?? null }
-          : { key: s.key, color: null, score: null, requestId: null, error: j.error || `HTTP ${r.status}` };
-      } catch (e) {
-        res = { key: s.key, color: null, score: null, requestId: null, error: String(e) };
+      let res: Result = { key: s.key, color: null, score: null, requestId: null, error: "not started" };
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const r = await fetch("/api/demo/run", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ scenario: s.key, wait: true }),
+          });
+          const j = (await r.json().catch(() => ({}))) as Partial<Result> & { error?: string; color?: Color | null };
+          if (r.ok && j.color) {
+            res = { key: s.key, color: j.color ?? null, score: j.score ?? null, requestId: j.requestId ?? null };
+            break;
+          }
+          // 409 / transient: brief pause then retry so a prior click doesn't sink the strip
+          if (r.status === 409 || r.status >= 500) {
+            await new Promise((x) => setTimeout(x, 800 * (attempt + 1)));
+            res = { key: s.key, color: null, score: null, requestId: null, error: j.error || `HTTP ${r.status}` };
+            continue;
+          }
+          res = { key: s.key, color: null, score: null, requestId: null, error: j.error || `HTTP ${r.status}` };
+          break;
+        } catch (e) {
+          res = { key: s.key, color: null, score: null, requestId: null, error: String(e) };
+          await new Promise((x) => setTimeout(x, 800 * (attempt + 1)));
+        }
       }
       setResults((prev) => [...prev, res]);
     }
