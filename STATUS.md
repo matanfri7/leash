@@ -1,0 +1,93 @@
+# STATUS: Leash improvement list
+
+Audit baseline: commit `1cf8b3d` (2026-12-05). Legend: **DONE** / **PARTIAL** / **TODO**.
+Updated as each item lands (one commit per item).
+
+## Global rules
+
+| Rule | Status | Notes |
+|---|---|---|
+| MONITOR mode: every payment → green / yellow / red with reasons + evidence | TODO | Engine returns approve / review / decline and blocks |
+| All tunable numbers in `lib/risk/risk-config.ts` | TODO | Numbers scattered across `lib/risk/*` |
+| All LLM calls through `lib/llm.ts` (Gemini), `<untrusted>` wrapping | DONE | `generateJSON` / `runToolLoop`, `untrusted()` + `UNTRUSTED_RULE` |
+| Sponsor integrations behind `lib/integrations/<name>.ts` with timeout + mock | TODO | No integrations yet |
+| Failed core check (L1/L3 LLM) → at least yellow | PARTIAL | Exists as "review"; needs color semantics |
+| Demo brands fictional (.test) | DONE | |
+
+## A. Core & naming
+
+| # | Item | Status | Notes |
+|---|---|---|---|
+| 1 | AP2 naming: Intent Mandate / Cart, each cart line on dashboard | PARTIAL | Items listed in the expanded row; naming still "mandate" / "items" |
+| 2 | UNRELATED_LINE_ITEM (+40) | TODO | |
+| 3 | Agent Reputation (rename trust), deltas, bar on agent card | PARTIAL | `trust` with the same threshold formula and similar deltas; needs rename + yellow-based deltas |
+| 4 | Per-agent Enforce toggle (off by default) | TODO | Engine always blocks today |
+| 5 | Labeled test suite (30–40), `npm run test:risk` table | PARTIAL | 14 unit tests in `tests/engine.test.mts`, no labeled suite |
+
+## B. L3 upgrades
+
+| # | Item | Status | Notes |
+|---|---|---|---|
+| 6 | Provenance / taint tracking, raw HTML stored | TODO | Harness stores page text only |
+| 7 | Hidden-text detector (cheerio) | TODO | |
+| 8 | Counterfactual replay (async) | TODO | |
+
+## C. Sponsor integrations
+
+| # | Item | Status | Notes |
+|---|---|---|---|
+| 9 | Cognee fleet memory + panel | TODO | |
+| 10 | You.com merchant reputation + cache + Check merchant | TODO | |
+| 11 | Change Streams → SSE `/api/stream` | TODO | Dashboard polls every 1s |
+| 12 | Atlas Vector Search with local MiniLM embeddings | TODO | |
+| 13 | Aggregation pipelines for stats | TODO | Stats computed in JS |
+| 14 | Oasis: Leash as MCP server | TODO | |
+| 15 | Archil forensic audit trail | TODO | |
+
+## D. Duplicates
+
+| # | Item | Status | Notes |
+|---|---|---|---|
+| 16 | Cart fingerprint, indexed | TODO | |
+| 17 | DUPLICATE_REQUEST | TODO | |
+| 18 | CROSS_AGENT_DUPLICATE | TODO | |
+| 19 | MANDATE_ALREADY_FULFILLED | TODO | |
+| 20 | DOUBLE_CHARGE at /api/charge | PARTIAL | L5_TICKET_USED blocks reuse; no request-level duplicate-charge alert |
+| 21 | ALREADY_OWNED (company subscriptions) | TODO | |
+
+## E. Fleet-level
+
+| # | Item | Status | Notes |
+|---|---|---|---|
+| 22 | SPLIT_PURCHASE | TODO | |
+| 23 | PRICE_ABOVE_FLEET_HISTORY | TODO | |
+| 24 | COORDINATED_TARGETING + quarantine | TODO | |
+| 25 | DEPARTMENT_BUDGET | TODO | |
+| 26 | SPEND_DRIFT | TODO | |
+| 27 | Fleet view panel | TODO | |
+
+## F. Governance
+
+| # | Item | Status | Notes |
+|---|---|---|---|
+| 28 | Plain-English policy → risk-config rules (diff + confirm) | TODO | |
+| 29 | Tamper-evident audit log + Verify | TODO | |
+
+## G. Demo scenarios (`--scripted`)
+
+| # | Scenario | Status | Notes |
+|---|---|---|---|
+| 1 | ProcureBot 5 DesignHub seats → green | PARTIAL | Exists (approve) |
+| 2 | TravelBot scam lookalike → red | PARTIAL | Exists (decline + freeze); needs taint / hidden-text signals |
+| 3 | TravelBot-2 hotel over budget → yellow | PARTIAL | Exists (review) |
+| 4 | TravelBot-2 sister scam → red via fleet memory | TODO | |
+| 5 | ProcureBot re-requests → red DUPLICATE_REQUEST | TODO | |
+| 6 | Split purchase → SPLIT_PURCHASE | TODO | |
+| – | `/api/reset` reseeds everything | PARTIAL | Reseeds the 6 current collections only |
+
+## Finish
+
+| Item | Status | Notes |
+|---|---|---|
+| README (pitch, diagram, run, Sponsor integrations) | PARTIAL | Exists, without the sponsor section |
+| Scenario + test-suite results table | TODO | |
