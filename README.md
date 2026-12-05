@@ -42,7 +42,7 @@ Requires Node 20+.
 
 ```bash
 npm install
-cp .env.example .env.local      # then fill in ANTHROPIC_API_KEY and MONGODB_URI
+cp .env.example .env.local      # then fill in ANTHROPIC_API_KEY and the MONGODB_* fields
 
 # No Atlas? Run a local MongoDB (persists to ./.mongo-data) in its own terminal:
 npm run db:local
@@ -67,7 +67,8 @@ Reset between rehearsals with the **Reset demo** button or `curl -X POST localho
 
 | Var | Default | Notes |
 |---|---|---|
-| `MONGODB_URI` | `mongodb://127.0.0.1:27017` | Atlas connection string, or local via `npm run db:local` |
+| `MONGODB_USER` / `MONGODB_PASSWORD` / `MONGODB_HOST` | — | Atlas database user, its password, and cluster host (`cluster0.xxxxx.mongodb.net`) |
+| `MONGODB_URI` | `mongodb://127.0.0.1:27017` | Optional full connection string; overrides the three above. Leave all empty for local via `npm run db:local` |
 | `ANTHROPIC_API_KEY` | – | Needed for the L1 judge, the L3 classifier and the live agents. Without it, LLM layers fail closed and requests go to **review** |
 | `JUDGE_MODEL` / `AGENT_MODEL` | `claude-sonnet-5-5` | |
 | `CARD_PROVIDER` | `mock` | `stripe` is a stretch goal stub |

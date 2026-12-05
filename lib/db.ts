@@ -8,7 +8,21 @@ import type {
   Ticket,
 } from "./types";
 
-const uri = process.env.MONGODB_URI || "mongodb://127.0.0.1:27017";
+// Either a full MONGODB_URI, or the Atlas pieces (user / password / host),
+// or nothing for a local MongoDB (`npm run db:local`).
+function resolveUri(): string {
+  const full = process.env.MONGODB_URI?.trim();
+  if (full) return full;
+  const user = process.env.MONGODB_USER?.trim();
+  const password = process.env.MONGODB_PASSWORD?.trim();
+  const host = process.env.MONGODB_HOST?.trim();
+  if (user && password && host) {
+    return `mongodb+srv://${encodeURIComponent(user)}:${encodeURIComponent(password)}@${host}/?retryWrites=true&w=majority&appName=leash`;
+  }
+  return "mongodb://127.0.0.1:27017";
+}
+
+const uri = resolveUri();
 const dbName = process.env.MONGODB_DB || "leash";
 
 const globalForMongo = globalThis as unknown as {
