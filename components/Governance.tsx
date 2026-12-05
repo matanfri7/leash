@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { Proposal } from "@/lib/governance/policy";
+import { AuditLogPanel } from "./AuditLogPanel";
 
 const SAMPLE = `Acme AI purchasing policy (v3).
 No single purchase by an agent may exceed $800.
@@ -152,6 +153,8 @@ export function Governance({ tick }: { tick: number }) {
           ))}
         </div>
       </section>
+
+      <AuditLogPanel tick={tick} />
     </div>
   );
 }

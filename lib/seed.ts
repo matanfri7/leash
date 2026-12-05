@@ -1,4 +1,5 @@
 import type { Collections } from "./db";
+import { appendAudit } from "./governance/audit-log";
 import { createRegularIndexes, ensureVectorIndex } from "./indexes";
 import { CATALOG, REGISTRY_BRANDS, REGISTRY_FILLERS } from "./merchants";
 import type { Agent, HistoryItem, IntentMandate, Policy, RegistryMerchant } from "./types";
@@ -205,12 +206,14 @@ export async function seedDemo(c: Collections) {
     c.db.collection("departments").deleteMany({}),
     c.db.collection("settings").deleteMany({ _id: "risk_config" as never }),
     c.db.collection("policy_proposals").deleteMany({}),
+    c.db.collection("audit_log").deleteMany({}),
   ]);
   await c.agents.insertMany(demoAgents());
   await c.mandates.insertMany(demoMandates());
   await c.merchants.insertMany(demoRegistry());
   await c.db.collection<Subscription>("subscriptions").insertMany(demoSubscriptions());
   await c.db.collection<Department>("departments").insertMany(demoDepartments());
+  await appendAudit(c, { type: "demo.reset", actor: "dashboard", data: { agents: demoAgents().map((a) => a._id) } });
   await createRegularIndexes(c);
   const vectorIndex = await ensureVectorIndex(c).catch((e) => `unavailable: ${e instanceof Error ? e.message : e}`);
 

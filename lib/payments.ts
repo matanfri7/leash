@@ -1,6 +1,7 @@
 import { cardProvider } from "./cards/provider";
 import { cols, newId, type Collections } from "./db";
 import { dashboardStats } from "./analytics";
+import { appendAudit } from "./governance/audit-log";
 import { getEffectiveConfig } from "./governance/config-store";
 import { fleetMemoryEnricher } from "./fleet-memory";
 import { reputationEnricher } from "./reputation";
@@ -91,7 +92,9 @@ export async function addAlert(
   c: Collections,
   a: { agentId: string; requestId?: string; severity: Severity; color?: Color; message: string },
 ) {
-  await c.alerts.insertOne({ _id: newId("alt"), createdAt: new Date(), state: "open", ...a });
+  const _id = newId("alt");
+  await c.alerts.insertOne({ _id, createdAt: new Date(), state: "open", ...a });
+  await appendAudit(c, { type: "alert.raised", actor: "leash", data: { alertId: _id, ...a } });
 }
 
 async function adjustReputation(c: Collections, agentId: string, delta: number) {
@@ -247,6 +250,21 @@ export async function processPayment(body: PayRequestBody): Promise<PayResponse>
     createdAt: new Date(),
   };
   await c.requests.insertOne(request);
+  await appendAudit(c, {
+    type: "payment.evaluated",
+    actor: agent._id,
+    data: {
+      requestId: request._id,
+      merchant: body.merchant.domain,
+      amount: body.amount,
+      cart: body.cart.map((i) => `${i.qty}x ${i.description} @ ${i.unitPrice}`),
+      color: risk.color,
+      score: risk.score,
+      status,
+      signals: risk.signals.filter((x) => x.points > 0 || x.severity === "critical" || x.layer === "L0").map((x) => x.code),
+      fingerprint: request.fingerprint,
+    },
+  });
 
   if (!blocked) {
     request.ticketId = await issueTicket(c, request);
@@ -402,6 +420,7 @@ export async function chargeTicket(raw: unknown) {
 
   // Success: record spend and history.
   const t = ticket!;
+  await appendAudit(c, { type: "payment.charged", actor: charge.merchantDomain, data: { requestId: t.requestId, ticketId: t._id, amount: charge.amount } });
   const request = await c.requests.findOne({ _id: t.requestId });
   const category = request?.merchant.category ?? "unknown";
   await Promise.all([
@@ -450,6 +469,7 @@ export async function reviewRequest(requestId: string, action: unknown, by = "da
   );
   if (res.modifiedCount === 0) throw new HttpError(409, "request was reviewed concurrently");
   await c.alerts.updateMany({ requestId }, { $set: { state: status } });
+  await appendAudit(c, { type: "request.reviewed", actor: by, data: { requestId, action: a, status, color: request.risk.color } });
 
   if (request.risk.color === "yellow") {
     const R = RISK_CONFIG.reputation;
@@ -547,6 +567,7 @@ export async function createMandate(raw: unknown) {
     createdBy: isStr(b.createdBy) ? b.createdBy : "dashboard",
   };
   await c.mandates.insertOne(mandate);
+  await appendAudit(c, { type: "mandate.created", actor: mandate.createdBy, data: { mandateId: mandate._id, agentId: mandate.agentId, task: mandate.task, budget: mandate.budget } });
   return mandate;
 }
 
@@ -557,7 +578,10 @@ export async function fulfillMandate(mandateId: string) {
   if (!m) throw new HttpError(404, "Intent Mandate not found");
   const charged = await c.requests.countDocuments({ mandateId, charged: true });
   if (!charged) throw new HttpError(409, "nothing was charged against this Intent Mandate");
-  if (!m.fulfilled) await c.mandates.updateOne({ _id: mandateId }, { $set: { fulfilled: true, fulfilledAt: new Date() } });
+  if (!m.fulfilled) {
+    await c.mandates.updateOne({ _id: mandateId }, { $set: { fulfilled: true, fulfilledAt: new Date() } });
+    await appendAudit(c, { type: "mandate.fulfilled", actor: m.agentId, data: { mandateId } });
+  }
   return { mandateId, fulfilled: true };
 }
 

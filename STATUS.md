@@ -71,7 +71,7 @@ Updated as each item lands (one commit per item).
 | # | Item | Status | Notes |
 |---|---|---|---|
 | 28 | Plain-English policy → risk-config rules (diff + confirm) | DONE | `lib/governance/policy.ts` + Dashboard "Governance" tab. Gemini (policy in `<untrusted>`) maps sentences onto an allow-list of config paths (company per-tx / daily caps, blocked categories / domains, thresholds, windows, every signal's points); each change is range-checked and shown as a from → to diff with the quoted sentence; unsupported sentences are listed. Applying requires `{confirm: true}` (refused otherwise) and writes overrides to `settings` (`lib/governance/config-store.ts`), merged onto the defaults per request. Company policy is enforced in L0. Rules-based fallback when Gemini is unavailable. Verified live: "$800 per purchase" → OVER_TX_LIMIT (company policy) |
-| 29 | Tamper-evident audit log + Verify | TODO | |
+| 29 | Tamper-evident audit log + Verify | DONE | `lib/governance/audit-log.ts`: `audit_log` events {seq, type, actor, at, data, prevHash, hash = sha256(prevHash + canonical(event))}, appended serially. Logged: every payment evaluation, charge, alert (which covers freezes, enforce toggles, kill switch, quarantine, double charges and escalations), human review, mandate create / fulfil, policy apply / reset, demo reset. "Verify log" (Governance tab, `POST /api/audit/verify`) recomputes the chain. Verified live: editing one stored event → "TAMPERING DETECTED at event #24"; restoring it → intact |
 
 ## G. Demo scenarios (`--scripted`)
 
