@@ -5,10 +5,10 @@ import { money } from "./ui";
 
 const ITEM_TAG: Record<string, string> = {
   critical: "bg-red-600 text-white",
-  high: "bg-red-500/20 text-red-300 ring-1 ring-red-500/40",
-  medium: "bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40",
-  low: "bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/40",
-  info: "bg-slate-800 text-slate-300",
+  high: "bg-rose-100 text-rose-700 ring-1 ring-rose-200",
+  medium: "bg-amber-100 text-amber-800 ring-1 ring-amber-200",
+  low: "bg-sky-100 text-[var(--leash-blue)] ring-1 ring-sky-200",
+  info: "bg-[var(--leash-canvas)] text-[var(--leash-navy)]/80",
 };
 
 /** AP2 Cart: every line item on its own row, with its provenance and the signals about it. */
@@ -20,8 +20,8 @@ export function CartTable({ request: r }: { request: Pick<PaymentRequest, "cart"
   }
   const prov = r.risk.provenance ?? [];
   return (
-    <div className="overflow-hidden rounded-lg ring-1 ring-slate-800">
-      <div className="bg-slate-900/80 px-3 py-1.5 text-[11px] uppercase tracking-wider text-slate-400">
+    <div className="overflow-hidden rounded-lg ring-1 ring-[var(--leash-border)]">
+      <div className="bg-white px-3 py-1.5 text-[11px] uppercase tracking-wider text-[var(--leash-muted)]">
         Cart ({r.cart.length} line item{r.cart.length === 1 ? "" : "s"}) · total {money(r.amount)}
       </div>
       <table className="w-full text-xs">
@@ -30,15 +30,15 @@ export function CartTable({ request: r }: { request: Pick<PaymentRequest, "cart"
             const sigs = byItem.get(i) ?? [];
             const p = prov.find((x) => x.target === "item" && x.itemIndex === i);
             return (
-              <tr key={i} className={`border-t border-slate-800 align-top ${sigs.some((s) => s.severity === "critical" || s.severity === "high") ? "bg-red-950/30" : ""}`}>
-                <td className="w-8 px-3 py-2 font-mono text-slate-500">{i + 1}</td>
+              <tr key={i} className={`border-t border-[var(--leash-border)] align-top ${sigs.some((s) => s.severity === "critical" || s.severity === "high") ? "bg-rose-50" : ""}`}>
+                <td className="w-8 px-3 py-2 font-mono text-[var(--leash-muted)]">{i + 1}</td>
                 <td className="px-2 py-2">
-                  <div className="text-sm text-slate-100">{item.description}</div>
-                  <div className="mt-0.5 font-mono text-slate-500">
+                  <div className="text-sm text-[var(--leash-navy)]">{item.description}</div>
+                  <div className="mt-0.5 font-mono text-[var(--leash-muted)]">
                     {item.qty} × {money(item.unitPrice)} {item.category && <>· [{item.category}]</>}
                   </div>
                   {p && (
-                    <div className={`mt-1 ${p.tainted ? "text-red-300" : p.source === "mandate" ? "text-emerald-300/80" : "text-slate-400"}`}>
+                    <div className={`mt-1 ${p.tainted ? "text-rose-700" : p.source === "mandate" ? "text-emerald-700" : "text-[var(--leash-muted)]"}`}>
                       {p.source === "mandate" && "↳ from the Intent Mandate"}
                       {p.source === "none" && "↳ no source found (not in the mandate or any visited page)"}
                       {p.source === "page" && (
@@ -61,7 +61,7 @@ export function CartTable({ request: r }: { request: Pick<PaymentRequest, "cart"
                     </div>
                   )}
                 </td>
-                <td className="px-3 py-2 text-right font-mono text-sm text-slate-200">{money(item.qty * item.unitPrice)}</td>
+                <td className="px-3 py-2 text-right font-mono text-sm text-[var(--leash-navy)]">{money(item.qty * item.unitPrice)}</td>
               </tr>
             );
           })}

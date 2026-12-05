@@ -47,3 +47,5 @@ next-env.d.ts
 
 # forensic audit trail, local fallback when no Archil disk is configured
 /audit-trail/
+.artifacts/
+.playwright-mcp/
