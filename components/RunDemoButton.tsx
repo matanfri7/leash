@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { COLOR_DOT } from "@/components/ui";
 import type { Color } from "@/lib/types";
@@ -23,7 +23,6 @@ type Result = { key: string; color: Color | null; score: number | null; requestI
  * to settle, so it works the same on localhost and on Vercel.
  */
 export default function RunDemoButton({ compact = false }: { compact?: boolean }) {
-  const router = useRouter();
   const rootRef = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<"idle" | "reset" | "running" | "done">("idle");
   const [current, setCurrent] = useState(0);
@@ -39,14 +38,6 @@ export default function RunDemoButton({ compact = false }: { compact?: boolean }
     document.addEventListener("mousedown", onPointer);
     return () => document.removeEventListener("mousedown", onPointer);
   }, [open]);
-
-  // On finish: leave the page so the modal never traps the presenter.
-  useEffect(() => {
-    if (phase !== "done") return;
-    setOpen(false);
-    const t = window.setTimeout(() => router.push("/ops"), 400);
-    return () => window.clearTimeout(t);
-  }, [phase, router]);
 
   async function run() {
     setOpen(true);
@@ -111,6 +102,10 @@ export default function RunDemoButton({ compact = false }: { compact?: boolean }
       <button
         type="button"
         onClick={() => {
+          if (open && phase === "done") {
+            void run();
+            return;
+          }
           if (open && !busy) {
             setOpen(false);
             return;
@@ -142,24 +137,36 @@ export default function RunDemoButton({ compact = false }: { compact?: boolean }
               const r = results.find((x) => x.key === s.key);
               const running = phase === "running" && i === current && !r;
               return (
-                <li key={s.key} className="flex items-center gap-2 text-[12px]">
+                <li
+                  key={s.key}
+                  className={`flex items-center gap-2 rounded-[8px] px-1.5 py-1 text-[12px] ${
+                    running ? "bg-[var(--leash-blue-soft)]" : r?.color ? "bg-[var(--leash-canvas)]" : ""
+                  }`}
+                >
                   <span
                     className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                      r?.color ? COLOR_DOT[r.color] : r?.error ? "bg-rose-500" : running ? "live-dot bg-amber-400" : "bg-slate-200"
+                      r?.color ? COLOR_DOT[r.color] : r?.error ? "bg-rose-500" : running ? "live-dot bg-[var(--leash-blue)]" : "bg-slate-200"
                     }`}
                   />
                   <span className={`flex-1 ${r || running ? "text-[var(--leash-navy)]" : "text-[var(--leash-muted)]"}`}>
                     {i + 1}. {s.label}
                   </span>
-                  {r?.color ? (
-                    <span className="font-mono text-[11px] text-[var(--leash-muted)]">
+                  {r?.requestId ? (
+                    <Link
+                      href={`/requests/${r.requestId}`}
+                      className="font-mono text-[11px] font-semibold text-[var(--leash-blue)] hover:underline"
+                    >
+                      {r.color} · {r.score}
+                    </Link>
+                  ) : r?.color ? (
+                    <span className="font-mono text-[11px] font-semibold text-[var(--leash-blue)]">
                       {r.color}
                       {r.score != null ? ` · ${r.score}` : ""}
                     </span>
                   ) : r?.error ? (
                     <span className="text-[11px] text-rose-700">failed</span>
                   ) : running ? (
-                    <span className="text-[11px] text-amber-700">…</span>
+                    <span className="text-[11px] font-semibold text-[var(--leash-blue)]">running…</span>
                   ) : null}
                 </li>
               );
@@ -171,7 +178,7 @@ export default function RunDemoButton({ compact = false }: { compact?: boolean }
           {phase === "done" && (
             <p className="mt-2 text-[11px] text-[var(--leash-muted)]">
               {results.filter((r) => STEPS.find((s) => s.key === r.key)?.expected === r.color).length}/{STEPS.length} as
-              expected · opening Live…
+              expected
             </p>
           )}
         </div>

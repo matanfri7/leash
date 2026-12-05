@@ -47,6 +47,7 @@ export default function Dashboard() {
   const [openDept, setOpenDept] = useState<string | null>("it");
   const [decideConfirm, setDecideConfirm] = useState<ConfirmDecide | null>(null);
   const [addDeptId, setAddDeptId] = useState<DeptId | null>(null);
+  const [detailsId, setDetailsId] = useState<string | null>(null);
   const action = useAction();
 
   /** Needs you: held payments only — title, score, Approve / Deny / Details */
@@ -60,8 +61,12 @@ export default function Dashboard() {
       merchant: string;
       at: number;
       title: string;
-      live?: Purchase["live"];
+      score: number;
+      color: "green" | "yellow" | "red";
+      reasons: string[];
+      codes: string[];
       detailsHref?: string;
+      live?: Purchase["live"];
     };
 
     const heldItems: Item[] = purchases
@@ -69,17 +74,43 @@ export default function Dashboard() {
       .map((p) => {
         const agent = fleet.find((a) => a.id === p.agentId);
         const who = agent?.name ?? p.agentId;
+        const budget = agent?.budget ?? 0;
+        const spent = agent?.spent ?? 0;
+        const remaining = Math.max(0, budget - spent);
+        const reviewLimit = agent?.settings.requireReviewAbove ?? 0;
+        const overBudget = Math.max(0, Math.round(p.amount - remaining));
+        const overReview = Math.max(0, Math.round(p.amount - reviewLimit));
+        const demoReasons: string[] = [];
+        const demoCodes: string[] = [];
+        if (overBudget > 0) {
+          demoReasons.push(`${money(overBudget)} over remaining budget`);
+          demoCodes.push("OVER_BUDGET");
+        }
+        if (overReview > 0) {
+          demoReasons.push(`Above review threshold (${money(reviewLimit)})`);
+          demoCodes.push("REQUIRE_REVIEW");
+        }
+        if (!demoReasons.length) {
+          demoReasons.push("Leash held this payment for your review");
+          demoCodes.push("HELD");
+        }
+        const score = p.live?.score ?? (overBudget > 0 || p.amount >= 500 ? 72 : 45);
+        const color = p.live?.color ?? (score >= 70 ? "red" : "yellow");
         return {
           kind: "held" as const,
           id: p.id,
-          priority: p.live?.color === "red" ? -2 : p.live ? -1 : p.amount >= 500 ? 0 : 1,
+          priority: color === "red" ? -2 : p.live ? -1 : p.amount >= 500 ? 0 : 1,
           agent,
           amount: p.amount,
           merchant: p.merchant,
           at: p.at,
           title: `${who} · ${money(p.amount)} · ${p.merchant}`,
-          live: p.live,
+          score,
+          color,
+          reasons: p.live?.reasons?.length ? p.live.reasons : demoReasons,
+          codes: p.live?.codes?.length ? p.live.codes : demoCodes,
           detailsHref: p.live?.requestId ? `/requests/${p.live.requestId}` : undefined,
+          live: p.live,
         };
       });
 
@@ -99,8 +130,12 @@ export default function Dashboard() {
           merchant: p.merchant,
           at: p.at,
           title: `${who} · ${money(p.amount)} · ${p.merchant}`,
-          live: p.live,
+          score: p.live!.score,
+          color: p.live!.color,
+          reasons: p.live!.reasons,
+          codes: p.live!.codes,
           detailsHref: `/requests/${p.live!.requestId}`,
+          live: p.live,
         };
       });
 
@@ -193,70 +228,91 @@ export default function Dashboard() {
             </div>
           ) : (
             <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-1">
-              {attention.map((item) => (
-                <article
-                  key={item.id}
-                  className={`rounded-[14px] bg-white px-3.5 py-3 ring-1 ${
-                    item.kind === "blocked" ? "ring-rose-200" : "ring-amber-200/80"
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="text-sm font-semibold leading-snug text-[var(--leash-navy)]">{item.title}</p>
-                    {item.live ? <ScorePill score={item.live.score} color={item.live.color} /> : null}
-                  </div>
-                  {item.kind === "held" ? (
-                    <div className="mt-2.5 flex flex-wrap items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDecideConfirm({
-                            id: item.id,
-                            intent: "approved",
-                            amount: item.amount,
-                            merchant: item.merchant,
-                            agentName: item.agent?.name ?? "this agent",
-                          })
-                        }
-                        className="rounded-[10px] bg-[var(--leash-navy)] px-3.5 py-1.5 text-xs font-bold text-white"
-                      >
-                        Approve
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDecideConfirm({
-                            id: item.id,
-                            intent: "declined",
-                            amount: item.amount,
-                            merchant: item.merchant,
-                            agentName: item.agent?.name ?? "this agent",
-                          })
-                        }
-                        className="text-xs font-semibold text-rose-700 hover:underline"
-                      >
-                        Deny
-                      </button>
-                      {item.detailsHref ? (
-                        <Link
-                          href={item.detailsHref}
-                          className="ml-auto text-xs font-semibold text-[var(--leash-blue)] hover:underline"
-                        >
-                          Details
-                        </Link>
-                      ) : null}
+              {attention.map((item) => {
+                const showDetails = detailsId === item.id;
+                return (
+                  <article
+                    key={item.id}
+                    className={`rounded-[14px] bg-white px-3.5 py-3 ring-1 ${
+                      item.kind === "blocked" ? "ring-rose-200" : "ring-amber-200/80"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-sm font-semibold leading-snug text-[var(--leash-navy)]">{item.title}</p>
+                      <ScorePill score={item.score} color={item.color} />
                     </div>
-                  ) : item.detailsHref ? (
-                    <div className="mt-2">
-                      <Link
-                        href={item.detailsHref}
-                        className="text-xs font-semibold text-[var(--leash-blue)] hover:underline"
+                    <div className="mt-2.5 flex flex-wrap items-center gap-3">
+                      {item.kind === "held" ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDecideConfirm({
+                                id: item.id,
+                                intent: "approved",
+                                amount: item.amount,
+                                merchant: item.merchant,
+                                agentName: item.agent?.name ?? "this agent",
+                              })
+                            }
+                            className="rounded-[10px] bg-[var(--leash-navy)] px-3.5 py-1.5 text-xs font-bold text-white"
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDecideConfirm({
+                                id: item.id,
+                                intent: "declined",
+                                amount: item.amount,
+                                merchant: item.merchant,
+                                agentName: item.agent?.name ?? "this agent",
+                              })
+                            }
+                            className="text-xs font-semibold text-rose-700 hover:underline"
+                          >
+                            Deny
+                          </button>
+                        </>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => setDetailsId(showDetails ? null : item.id)}
+                        className="ml-auto text-xs font-semibold text-[var(--leash-blue)] hover:underline"
                       >
                         Details
-                      </Link>
+                      </button>
                     </div>
-                  ) : null}
-                </article>
-              ))}
+                    {showDetails ? (
+                      <div className="mt-2.5 rounded-[10px] bg-[var(--leash-canvas)] p-2.5">
+                        <div className="flex items-center gap-2 text-[11px] font-semibold text-[var(--leash-navy)]">
+                          <ScorePill score={item.score} color={item.color} />
+                          <span>Why</span>
+                          {item.detailsHref ? (
+                            <Link
+                              href={item.detailsHref}
+                              className="ml-auto text-[var(--leash-blue)] hover:underline"
+                            >
+                              Full report →
+                            </Link>
+                          ) : null}
+                        </div>
+                        <ul className="mt-1.5 space-y-1">
+                          {item.reasons.map((r, i) => (
+                            <li key={i} className="flex gap-1.5 text-xs leading-snug text-[var(--leash-navy)]">
+                              <span className="shrink-0 font-mono text-[10px] text-rose-700">
+                                {item.codes[i] ?? "SIGNAL"}
+                              </span>
+                              <span>{r}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+                  </article>
+                );
+              })}
             </div>
           )}
         </section>
