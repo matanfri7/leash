@@ -680,6 +680,15 @@ export const MARKETING_LANES: { id: ChannelKind; label: string }[] = [
   { id: "hubspot", label: "HubSpot" },
 ];
 
+/** Channels available when creating/editing an agent in a department */
+export const DEPT_CHANNELS: Record<DeptId, ChannelKind[]> = {
+  marketing: ["meta-ads", "instagram-ads", "linkedin-ads", "google-ads", "hubspot"],
+  hr: ["greenhouse", "workday"],
+  finance: ["billcom", "concur"],
+  ops: ["expedia"],
+  it: ["aws", "notion-saas"],
+};
+
 export function deptById(id: DeptId) {
   return DEPTS.find((d) => d.id === id)!;
 }

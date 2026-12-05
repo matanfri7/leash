@@ -1,16 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type { Agent, Mandate, PaymentRequest } from "@/lib/types";
 import { money, StatusBadge, timeOf, TrustBar } from "./ui";
 import { useBo } from "@/components/shell/BoContext";
 import {
+  AGENT_PLATFORMS,
   CHANNEL_LABEL,
+  DEPT_CHANNELS,
   PLATFORM_LABEL,
   demoPurchasesForBeId,
+  type AgentPlatform,
+  type ChannelKind,
   type FleetAgent,
+  type ProtectionHardness,
   type Purchase,
 } from "@/lib/demo/fleet";
 import { ChannelLogo } from "@/components/brand/ChannelLogos";
@@ -94,9 +99,11 @@ function fleetToDetail(fleet: FleetAgent, purchases: Purchase[]): Detail {
 
 export default function AgentDetail() {
   const { id } = useParams<{ id: string }>();
-  const { purchases, agents } = useBo();
+  const router = useRouter();
+  const { purchases, agents, openProtectModal, updateAgent, deleteAgent } = useBo();
   const [apiData, setApiData] = useState<Detail | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const fleet = useMemo(
     () => agents.find((a) => a.id === id || a.beId === id),
@@ -188,10 +195,32 @@ export default function AgentDetail() {
             </p>
           </div>
         </div>
-        <div className="mt-4 max-w-xs">
-          <TrustBar trust={agent.trust} />
+        <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
+          <div className="max-w-xs flex-1">
+            <TrustBar trust={agent.trust} />
+          </div>
+          {fa && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => openProtectModal(fa.id, fa.protected ? "settings" : "protect")}
+                className="rounded-[10px] bg-[var(--leash-navy)] px-3 py-2 text-xs font-bold text-white"
+              >
+                {fa.protected ? "Edit protection" : "Turn on Protect"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                className="rounded-[10px] px-3 py-2 text-xs font-semibold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-50"
+              >
+                Delete agent
+              </button>
+            </div>
+          )}
         </div>
       </header>
+
+      {fa && <FleetEditor agent={fa} onSave={(patch) => updateAgent(fa.id, patch)} />}
 
       <section className="space-y-2">
         <h2 className="text-sm font-semibold text-[var(--leash-navy)]">Budget</h2>
@@ -214,6 +243,38 @@ export default function AgentDetail() {
           </div>
         ))}
       </section>
+
+      {confirmDelete && fa && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[rgba(20,38,83,0.45)] p-4">
+          <div role="dialog" aria-modal className="w-full max-w-md rounded-[16px] bg-white p-6 shadow-xl">
+            <h2 className="text-lg font-bold text-[var(--leash-navy)]">Delete {fa.name}?</h2>
+            <p className="mt-2 text-sm text-[var(--leash-muted)]">
+              Removes this agent from the fleet map, Live activity, and Needs you. Purchases tied to them
+              are cleared from the demo store.
+            </p>
+            <div className="mt-6 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(false)}
+                className="flex-1 rounded-[12px] border border-[var(--leash-border)] py-2.5 text-sm font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteAgent(fa.id);
+                  setConfirmDelete(false);
+                  router.push("/");
+                }}
+                className="flex-1 rounded-[12px] bg-rose-600 py-2.5 text-sm font-semibold text-white"
+              >
+                Yes, delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <section className="space-y-2">
         <h2 className="text-sm font-semibold text-[var(--leash-navy)]">
@@ -245,5 +306,179 @@ export default function AgentDetail() {
         </ul>
       </section>
     </div>
+  );
+}
+
+function FleetEditor({
+  agent,
+  onSave,
+}: {
+  agent: FleetAgent;
+  onSave: (patch: {
+    name?: string;
+    platform?: AgentPlatform;
+    channel?: ChannelKind;
+    budget?: number;
+    dailyCap?: number;
+    periodDays?: number;
+    flagThresholdPct?: number;
+    requireReviewAbove?: number;
+    hardness?: ProtectionHardness;
+    protected?: boolean;
+  }) => void;
+}) {
+  const [name, setName] = useState(agent.name);
+  const [platform, setPlatform] = useState(agent.platform);
+  const [channel, setChannel] = useState(agent.channel);
+  const [budget, setBudget] = useState(agent.budget);
+  const [dailyCap, setDailyCap] = useState(agent.settings.dailyCap);
+  const [periodDays, setPeriodDays] = useState(agent.settings.periodDays);
+  const [flagThresholdPct, setFlagThresholdPct] = useState(agent.settings.flagThresholdPct);
+  const [requireReviewAbove, setRequireReviewAbove] = useState(agent.settings.requireReviewAbove);
+  const [hardness, setHardness] = useState(agent.settings.hardness);
+  const [prot, setProt] = useState(agent.protected);
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    setName(agent.name);
+    setPlatform(agent.platform);
+    setChannel(agent.channel);
+    setBudget(agent.budget);
+    setDailyCap(agent.settings.dailyCap);
+    setPeriodDays(agent.settings.periodDays);
+    setFlagThresholdPct(agent.settings.flagThresholdPct);
+    setRequireReviewAbove(agent.settings.requireReviewAbove);
+    setHardness(agent.settings.hardness);
+    setProt(agent.protected);
+  }, [agent]);
+
+  const channels = DEPT_CHANNELS[agent.deptId];
+
+  return (
+    <section className="rounded-[12px] bg-white p-5 shadow-sm ring-1 ring-[var(--leash-border)]">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold text-[var(--leash-navy)]">Edit agent</h2>
+        {saved && <span className="text-xs font-medium text-[var(--leash-ok)]">Saved</span>}
+      </div>
+      <label className="mt-3 block text-xs font-semibold text-[var(--leash-navy)]">
+        Name
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          className="mt-1 w-full rounded-[9px] border border-[var(--leash-border)] px-3 py-2 text-sm font-normal"
+        />
+      </label>
+      <div className="mt-3">
+        <div className="text-xs font-semibold text-[var(--leash-navy)]">AI platform</div>
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {AGENT_PLATFORMS.map((p) => (
+            <button
+              key={p}
+              type="button"
+              onClick={() => setPlatform(p)}
+              className={`inline-flex items-center gap-1 rounded-[8px] px-2 py-1 text-[11px] font-semibold ring-1 ${
+                platform === p
+                  ? "bg-[var(--leash-blue-soft)] ring-[var(--leash-blue)]"
+                  : "ring-[var(--leash-border)]"
+              }`}
+            >
+              <ServiceLogo kind={p} size={14} />
+              {PLATFORM_LABEL[p]}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="mt-3">
+        <div className="text-xs font-semibold text-[var(--leash-navy)]">Channel / lane</div>
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {channels.map((c) => (
+            <button
+              key={c}
+              type="button"
+              onClick={() => setChannel(c)}
+              className={`inline-flex items-center gap-1 rounded-[8px] px-2 py-1 text-[11px] font-semibold ring-1 ${
+                channel === c
+                  ? "bg-[var(--leash-blue-soft)] ring-[var(--leash-blue)]"
+                  : "ring-[var(--leash-border)]"
+              }`}
+            >
+              <ChannelLogo kind={c} size={14} />
+              {CHANNEL_LABEL[c]}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        <Num label="Budget ($)" value={budget} onChange={setBudget} />
+        <Num label="Daily cap ($)" value={dailyCap} onChange={setDailyCap} />
+        <Num label="Period (days)" value={periodDays} onChange={setPeriodDays} />
+        <Num label="Flag threshold (%)" value={flagThresholdPct} onChange={setFlagThresholdPct} />
+        <Num label="Review above ($)" value={requireReviewAbove} onChange={setRequireReviewAbove} />
+      </div>
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        {(["watch", "guard", "lock"] as ProtectionHardness[]).map((h) => (
+          <button
+            key={h}
+            type="button"
+            onClick={() => setHardness(h)}
+            className={`rounded-[8px] px-2.5 py-1 text-[11px] font-semibold capitalize ring-1 ${
+              hardness === h
+                ? "bg-[var(--leash-navy)] text-white ring-[var(--leash-navy)]"
+                : "ring-[var(--leash-border)]"
+            }`}
+          >
+            {h}
+          </button>
+        ))}
+      </div>
+      <label className="mt-3 flex items-center gap-2 text-sm text-[var(--leash-navy)]">
+        <input type="checkbox" checked={prot} onChange={(e) => setProt(e.target.checked)} />
+        Protected
+      </label>
+      <button
+        type="button"
+        className="mt-4 rounded-[10px] bg-[var(--leash-blue)] px-4 py-2 text-xs font-bold text-white"
+        onClick={() => {
+          onSave({
+            name,
+            platform,
+            channel,
+            budget,
+            dailyCap,
+            periodDays,
+            flagThresholdPct,
+            requireReviewAbove,
+            hardness,
+            protected: prot,
+          });
+          setSaved(true);
+          setTimeout(() => setSaved(false), 1500);
+        }}
+      >
+        Save changes
+      </button>
+    </section>
+  );
+}
+
+function Num({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  onChange: (n: number) => void;
+}) {
+  return (
+    <label className="block text-xs font-semibold text-[var(--leash-navy)]">
+      {label}
+      <input
+        type="number"
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value) || 0)}
+        className="mt-1 w-full rounded-[9px] border border-[var(--leash-border)] px-3 py-2 text-sm font-normal"
+      />
+    </label>
   );
 }

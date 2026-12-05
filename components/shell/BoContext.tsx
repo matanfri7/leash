@@ -19,10 +19,32 @@ import {
   type ChannelKind,
   type DeptId,
   type FleetAgent,
+  type ProtectionHardness,
   type ProtectionSettings,
   type Purchase,
   type UserConnector,
 } from "@/lib/demo/fleet";
+import { loadBoPersisted, saveBoPersisted } from "@/lib/demo/persist";
+
+export type AddAgentInput = {
+  name: string;
+  deptId: DeptId;
+  platform: AgentPlatform;
+  channel: ChannelKind;
+  budget: number;
+  dailyCap: number;
+  periodDays: number;
+  flagThresholdPct: number;
+  requireReviewAbove: number;
+  hardness: ProtectionHardness;
+  protected: boolean;
+  status?: FleetAgent["status"];
+};
+
+export type UpdateAgentInput = Partial<Omit<AddAgentInput, "deptId">> & {
+  deptId?: DeptId;
+  name?: string;
+};
 
 export type CopilotMode = "docked" | "fullscreen" | "hidden";
 
@@ -91,14 +113,12 @@ type BoContextValue = {
   ) => Purchase[];
   /** Realistic day spend (not lifetime mandate totals) */
   spendToday: number;
-  /** Add a demo agent into a department on a chosen AI platform */
-  addAgent: (input: {
-    name: string;
-    deptId: DeptId;
-    platform: AgentPlatform;
-    channel?: ChannelKind;
-    budget?: number;
-  }) => FleetAgent;
+  /** Add a demo agent with full protection fields */
+  addAgent: (input: AddAgentInput) => FleetAgent;
+  /** Patch name / platform / channel / budgets / protect on an existing agent */
+  updateAgent: (id: string, patch: UpdateAgentInput) => void;
+  /** Remove agent and their purchases from the live fleet */
+  deleteAgent: (id: string) => void;
 };
 
 const BoContext = createContext<BoContextValue | null>(null);
@@ -117,6 +137,7 @@ const MERCHANTS = [
 const DEPT_ORDER: DeptId[] = ["marketing", "finance", "hr", "it", "ops"];
 
 export function BoProvider({ children }: { children: ReactNode }) {
+  const [hydrated, setHydrated] = useState(false);
   const [agents, setAgents] = useState<FleetAgent[]>(INITIAL_AGENTS);
   const [purchases, setPurchases] = useState<Purchase[]>(SEED_PURCHASES);
   const [connectors, setConnectors] = useState<UserConnector[]>(USER_CONNECTORS);
@@ -130,6 +151,24 @@ export function BoProvider({ children }: { children: ReactNode }) {
   /** Mid-morning baseline; ticks slowly so Today stays realistic (~low thousands) */
   const [spendToday, setSpendToday] = useState(1680);
   const deptTickRef = useRef(0);
+
+  // Hydrate demo store from localStorage once on the client
+  useEffect(() => {
+    const saved = loadBoPersisted();
+    if (saved) {
+      setAgents(saved.agents);
+      setPurchases(saved.purchases);
+      setConnectors(saved.connectors);
+      setSpendToday(saved.spendToday);
+    }
+    setHydrated(true);
+  }, []);
+
+  // Persist create / edit / delete (and live ticks) while the server session runs
+  useEffect(() => {
+    if (!hydrated) return;
+    saveBoPersisted({ agents, purchases, connectors, spendToday });
+  }, [hydrated, agents, purchases, connectors, spendToday]);
 
   // Dept-paced spend: one department per tick, small dollar adds
   useEffect(() => {
@@ -292,49 +331,98 @@ export function BoProvider({ children }: { children: ReactNode }) {
     [resolveHeld],
   );
 
-  const addAgent = useCallback(
-    (input: {
-      name: string;
-      deptId: DeptId;
-      platform: AgentPlatform;
-      channel?: ChannelKind;
-      budget?: number;
-    }) => {
-      const budget = input.budget ?? 4000;
-      const channel = input.channel ?? DEPT_DEFAULT_CHANNEL[input.deptId];
-      const id = `agent-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
-      const end = new Date();
-      end.setDate(end.getDate() + 30);
-      const agent: FleetAgent = {
-        id,
-        name: input.name.trim() || "New agent",
-        deptId: input.deptId,
-        channel,
-        platform: input.platform,
+  const addAgent = useCallback((input: AddAgentInput) => {
+    const budget = Math.max(0, Math.round(input.budget));
+    const dailyCap = Math.max(0, Math.round(input.dailyCap));
+    const periodDays = Math.max(1, Math.round(input.periodDays));
+    const channel = input.channel || DEPT_DEFAULT_CHANNEL[input.deptId];
+    const id = `agent-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+    const end = new Date();
+    end.setDate(end.getDate() + periodDays);
+    const enable = !!input.protected;
+    const agent: FleetAgent = {
+      id,
+      name: input.name.trim() || "New agent",
+      deptId: input.deptId,
+      channel,
+      platform: input.platform,
+      budget,
+      spent: 0,
+      protected: enable,
+      status: enable ? "active" : input.status ?? "idle",
+      x: 45 + Math.random() * 20,
+      y: 45 + Math.random() * 20,
+      tickRate: 0.5,
+      settings: {
         budget,
-        spent: 0,
-        protected: false,
-        status: "idle",
-        x: 45 + Math.random() * 20,
-        y: 45 + Math.random() * 20,
-        tickRate: 0.5,
-        settings: {
+        dailyCap,
+        periodDays,
+        endDate: end.toISOString().slice(0, 10),
+        flagThresholdPct: Math.min(100, Math.max(1, Math.round(input.flagThresholdPct))),
+        requireReviewAbove: Math.max(0, Math.round(input.requireReviewAbove)),
+        hardness: input.hardness,
+      },
+      recentFlags: [],
+    };
+    setAgents((prev) => [...prev, agent]);
+    setSelection({ type: "agent", id: agent.id, name: agent.name });
+    setMapView({ level: "dept", deptId: agent.deptId });
+    return agent;
+  }, []);
+
+  const updateAgent = useCallback((id: string, patch: UpdateAgentInput) => {
+    setAgents((prev) =>
+      prev.map((a) => {
+        if (a.id !== id) return a;
+        const budget = patch.budget != null ? Math.max(0, Math.round(patch.budget)) : a.budget;
+        const settings: ProtectionSettings = {
+          ...a.settings,
           budget,
-          dailyCap: Math.round(budget / 5),
-          periodDays: 30,
-          endDate: end.toISOString().slice(0, 10),
-          flagThresholdPct: 75,
-          requireReviewAbove: Math.round(budget / 10),
-          hardness: "guard",
-        },
-        recentFlags: [],
-      };
-      setAgents((prev) => [...prev, agent]);
-      setSelection({ type: "agent", id: agent.id, name: agent.name });
-      return agent;
-    },
-    [],
-  );
+          dailyCap:
+            patch.dailyCap != null ? Math.max(0, Math.round(patch.dailyCap)) : a.settings.dailyCap,
+          periodDays:
+            patch.periodDays != null
+              ? Math.max(1, Math.round(patch.periodDays))
+              : a.settings.periodDays,
+          flagThresholdPct:
+            patch.flagThresholdPct != null
+              ? Math.min(100, Math.max(1, Math.round(patch.flagThresholdPct)))
+              : a.settings.flagThresholdPct,
+          requireReviewAbove:
+            patch.requireReviewAbove != null
+              ? Math.max(0, Math.round(patch.requireReviewAbove))
+              : a.settings.requireReviewAbove,
+          hardness: patch.hardness ?? a.settings.hardness,
+        };
+        if (patch.periodDays != null) {
+          const end = new Date();
+          end.setDate(end.getDate() + settings.periodDays);
+          settings.endDate = end.toISOString().slice(0, 10);
+        }
+        const nextProtected = patch.protected != null ? patch.protected : a.protected;
+        return {
+          ...a,
+          name: patch.name?.trim() || a.name,
+          deptId: patch.deptId ?? a.deptId,
+          platform: patch.platform ?? a.platform,
+          channel: patch.channel ?? a.channel,
+          budget,
+          protected: nextProtected,
+          status:
+            patch.status ??
+            (patch.protected === true ? "active" : patch.protected === false ? "idle" : a.status),
+          settings,
+        };
+      }),
+    );
+  }, []);
+
+  const deleteAgent = useCallback((id: string) => {
+    setAgents((prev) => prev.filter((a) => a.id !== id));
+    setPurchases((prev) => prev.filter((p) => p.agentId !== id));
+    setProtectModal((m) => (m?.agentId === id ? null : m));
+    setSelection((s) => (s.type === "agent" && s.id === id ? { type: "page", name: "Home" } : s));
+  }, []);
 
   const value = useMemo(
     () => ({
@@ -372,6 +460,8 @@ export function BoProvider({ children }: { children: ReactNode }) {
       resolveHeld,
       spendToday,
       addAgent,
+      updateAgent,
+      deleteAgent,
     }),
     [
       agents,
@@ -402,6 +492,8 @@ export function BoProvider({ children }: { children: ReactNode }) {
       resolveHeld,
       spendToday,
       addAgent,
+      updateAgent,
+      deleteAgent,
     ],
   );
 
