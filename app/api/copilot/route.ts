@@ -14,8 +14,8 @@ export type CopilotAction =
   | { type: "total_spend" }
   | { type: "list_flags" }
   | { type: "list_held" }
-  | { type: "approve_held"; purchaseId?: string; agentId?: string }
-  | { type: "deny_held"; purchaseId?: string; agentId?: string };
+  | { type: "approve_held"; purchaseId?: string; agentId?: string; all?: boolean }
+  | { type: "deny_held"; purchaseId?: string; agentId?: string; all?: boolean };
 
 type CopilotLink = { label: string; href: string };
 
@@ -123,11 +123,25 @@ function extractActions(message: string): CopilotAction[] {
   if (lower.includes("flag") || (lower.includes("ads") && (lower.includes("warn") || lower.includes("problem") || lower.includes("critical")))) {
     actions.push({ type: "list_flags" });
   }
-  if (lower.includes("held") || lower.includes("exception") || lower.includes("needs you")) {
+  if (
+    lower.includes("held") ||
+    lower.includes("exception") ||
+    lower.includes("needs you") ||
+    lower.includes("needs me")
+  ) {
     if (!lower.includes("approve") && !lower.includes("deny")) actions.push({ type: "list_held" });
   }
-  if (/\bapprove\b/.test(lower)) actions.push({ type: "approve_held" });
-  if (/\bdeny\b/.test(lower) || /\breject\b/.test(lower)) actions.push({ type: "deny_held" });
+  if (/\bapprove\b/.test(lower)) {
+    const all =
+      /\bapprove\s+all\b/.test(lower) ||
+      lower.includes("approve all the need") ||
+      lower.includes("approve the needs");
+    actions.push({ type: "approve_held", all });
+  }
+  if (/\bdeny\b/.test(lower) || /\breject\b/.test(lower)) {
+    const all = /\bdeny\s+all\b/.test(lower) || lower.includes("deny all the need");
+    actions.push({ type: "deny_held", all });
+  }
   if (lower.includes("protect all") || lower.includes("protect every")) {
     actions.push({ type: "protect_all" });
   } else if (lower.includes("unprotect")) {

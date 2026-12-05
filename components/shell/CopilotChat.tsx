@@ -36,8 +36,8 @@ type CopilotAction =
   | { type: "total_spend" }
   | { type: "list_flags" }
   | { type: "list_held" }
-  | { type: "approve_held"; purchaseId?: string; agentId?: string }
-  | { type: "deny_held"; purchaseId?: string; agentId?: string };
+  | { type: "approve_held"; purchaseId?: string; agentId?: string; all?: boolean }
+  | { type: "deny_held"; purchaseId?: string; agentId?: string; all?: boolean };
 
 const TIMEOUT_MS = 12000;
 
@@ -105,10 +105,32 @@ function wantsFlags(lower: string) {
 function wantsHeld(lower: string) {
   return (
     lower.includes("needs you") ||
+    lower.includes("needs me") ||
+    lower.includes("need me") ||
     lower.includes("held") ||
     lower.includes("exception") ||
     lower.includes("pending review") ||
     lower.includes("waiting for")
+  );
+}
+
+function wantsApproveAll(lower: string) {
+  return (
+    /\bapprove\s+all\b/.test(lower) ||
+    /\bapprove\s+every\b/.test(lower) ||
+    lower.includes("approve all the need") ||
+    lower.includes("approve the needs") ||
+    lower.includes("approve all held") ||
+    lower.includes("approve all exceptions")
+  );
+}
+
+function wantsDenyAll(lower: string) {
+  return (
+    /\bdeny\s+all\b/.test(lower) ||
+    /\breject\s+all\b/.test(lower) ||
+    lower.includes("deny all the need") ||
+    lower.includes("deny all held")
   );
 }
 
@@ -125,7 +147,7 @@ export function CopilotChatProvider({ children }: { children: ReactNode }) {
     setMapView,
     select,
     confirmProtectChange,
-    resolvePurchase,
+    resolveHeld,
     setCopilotMode,
   } = useBo();
   const [msgs, setMsgs] = useState<ChatMsg[]>([
@@ -291,22 +313,27 @@ export function CopilotChatProvider({ children }: { children: ReactNode }) {
         }
         if (a.type === "approve_held" || a.type === "deny_held") {
           const next = a.type === "approve_held" ? ("approved" as const) : ("declined" as const);
-          let row = a.purchaseId ? purchases.find((p) => p.id === a.purchaseId && p.status === "held") : undefined;
-          if (!row && a.agentId) {
-            row = purchases.find((p) => p.agentId === a.agentId && p.status === "held");
-          }
-          if (!row) {
-            row = purchases.find((p) => p.status === "held");
-          }
-          if (row) {
-            resolvePurchase(row.id, next);
-            const agent = agents.find((x) => x.id === row!.agentId);
-            notes.push(
-              `${next === "approved" ? "Approved" : "Denied"} ${money(row.amount)} for ${agent?.name ?? row.agentId} @ ${row.merchant}.`,
-            );
-            panel = heldPanel();
-            // refresh panel after resolve: recompute from remaining held
-            const remaining = purchases.filter((p) => p.id !== row!.id && p.status === "held");
+          const all = !!a.all;
+          const acted = resolveHeld(next, {
+            all,
+            purchaseId: a.purchaseId,
+            agentId: all ? undefined : a.agentId,
+          });
+          if (acted.length) {
+            if (acted.length === 1) {
+              const row = acted[0]!;
+              const agent = agents.find((x) => x.id === row.agentId);
+              notes.push(
+                `${next === "approved" ? "Approved" : "Denied"} ${money(row.amount)} for ${agent?.name ?? row.agentId} @ ${row.merchant}.`,
+              );
+            } else {
+              const total = acted.reduce((s, p) => s + p.amount, 0);
+              notes.push(
+                `${next === "approved" ? "Approved" : "Denied"} ${acted.length} held payments (${money(total)}) from the live Needs you registry.`,
+              );
+            }
+            const remainingIds = new Set(acted.map((p) => p.id));
+            const remaining = purchases.filter((p) => p.status === "held" && !remainingIds.has(p.id));
             panel = {
               title: "Needs you (updated)",
               rows: remaining.length
@@ -318,10 +345,21 @@ export function CopilotChatProvider({ children }: { children: ReactNode }) {
                       tone: "warn" as const,
                     };
                   })
-                : [{ label: "Queue", value: "Nothing waiting", tone: "muted" }],
+                : [{ label: "Held payments", value: "Queue cleared", tone: "ok" }],
               links: [{ label: "Live activity", href: "/ops" }],
             };
-          } else notes.push("No held exception to act on.");
+          } else {
+            const signalN = agents.reduce(
+              (n, ag) => n + ag.recentFlags.filter((f) => f.severity === "critical" || f.severity === "warn").length,
+              0,
+            );
+            notes.push(
+              signalN
+                ? "No held payments in the live registry right now. Needs you may still show Protect warnings; open Protect on those cards."
+                : "No held payments in the live registry right now.",
+            );
+            panel = heldPanel();
+          }
           links.push({ label: "Live activity", href: "/ops" });
         }
       }
@@ -336,7 +374,7 @@ export function CopilotChatProvider({ children }: { children: ReactNode }) {
       select,
       confirmProtectChange,
       openProtectModal,
-      resolvePurchase,
+      resolveHeld,
       spendPanel,
       flagsPanel,
       heldPanel,
@@ -348,6 +386,9 @@ export function CopilotChatProvider({ children }: { children: ReactNode }) {
       const lower = message.toLowerCase();
       const actions: CopilotAction[] = [];
       const named = findAgent(message, agents);
+      // "approve all the needs…" should not pin a weak agent name match
+      const allApprove = wantsApproveAll(lower);
+      const allDeny = wantsDenyAll(lower);
 
       if (wantsSpend(lower)) actions.push({ type: "total_spend" });
       if (wantsFlags(lower)) actions.push({ type: "list_flags" });
@@ -355,16 +396,23 @@ export function CopilotChatProvider({ children }: { children: ReactNode }) {
         actions.push({ type: "list_held" });
       }
 
-      if (/\bapprove\b/.test(lower) || lower.includes("approve all held") || lower.includes("approve the held")) {
+      if (
+        /\bapprove\b/.test(lower) ||
+        lower.includes("approve all held") ||
+        lower.includes("approve the held") ||
+        allApprove
+      ) {
         actions.push({
           type: "approve_held",
-          agentId: named?.id,
+          agentId: allApprove ? undefined : named?.id,
+          all: allApprove,
         });
       }
-      if (/\bdeny\b/.test(lower) || /\breject\b/.test(lower) || lower.includes("deny the held")) {
+      if (/\bdeny\b/.test(lower) || /\breject\b/.test(lower) || lower.includes("deny the held") || allDeny) {
         actions.push({
           type: "deny_held",
-          agentId: named?.id,
+          agentId: allDeny ? undefined : named?.id,
+          all: allDeny,
         });
       }
 
@@ -381,7 +429,12 @@ export function CopilotChatProvider({ children }: { children: ReactNode }) {
       if (lower.includes("all agents") || lower.includes("budgets")) actions.push({ type: "navigate", href: "/mandates" });
       if (lower.includes("connection")) actions.push({ type: "navigate", href: "/connectors" });
       if (lower.includes("history") || lower.includes("audit")) actions.push({ type: "navigate", href: "/audit" });
-      if (lower.includes("live activity") || lower.includes("ops") || lower.includes("needs you")) {
+      if (
+        lower.includes("live activity") ||
+        lower.includes("ops") ||
+        lower.includes("needs you") ||
+        lower.includes("needs me")
+      ) {
         actions.push({ type: "navigate", href: "/ops" });
       }
       return actions;

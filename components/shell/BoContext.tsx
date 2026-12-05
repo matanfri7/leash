@@ -74,6 +74,18 @@ type BoContextValue = {
   closeConnectProtect: () => void;
   /** Resolve a held demo purchase (Approve / Deny in Needs you) */
   resolvePurchase: (id: string, next: "approved" | "declined") => void;
+  /**
+   * Resolve held purchases from the live registry.
+   * - purchaseId: that row only
+   * - all: every currently held row
+   * - agentId: that agent's held rows, or all held if none match
+   * - (none): first held row
+   * Returns the rows that were acted on (sync, from the updater).
+   */
+  resolveHeld: (
+    next: "approved" | "declined",
+    filter?: { purchaseId?: string; agentId?: string; all?: boolean },
+  ) => Purchase[];
   /** Realistic day spend (not lifetime mandate totals) */
   spendToday: number;
 };
@@ -231,15 +243,43 @@ export function BoProvider({ children }: { children: ReactNode }) {
   }, []);
   const closeConnectProtect = useCallback(() => setConnectProtectId(null), []);
 
-  const resolvePurchase = useCallback((id: string, next: "approved" | "declined") => {
-    setPurchases((prev) => {
-      const row = prev.find((p) => p.id === id);
-      if (row && next === "approved" && row.status === "held") {
-        setSpendToday((s) => s + row.amount);
-      }
-      return prev.map((p) => (p.id === id ? { ...p, status: next } : p));
-    });
-  }, []);
+  const resolveHeld = useCallback(
+    (next: "approved" | "declined", filter?: { purchaseId?: string; agentId?: string; all?: boolean }) => {
+      let acted: Purchase[] = [];
+      setPurchases((prev) => {
+        const heldNow = prev.filter((p) => p.status === "held");
+        let targets: Purchase[] = [];
+        if (filter?.purchaseId) {
+          targets = heldNow.filter((p) => p.id === filter.purchaseId);
+        } else if (filter?.all) {
+          targets = heldNow;
+        } else if (filter?.agentId) {
+          const forAgent = heldNow.filter((p) => p.agentId === filter.agentId);
+          // Named agent with nothing held → act on the full live held registry
+          targets = forAgent.length ? forAgent : heldNow;
+        } else {
+          targets = heldNow.slice(0, 1);
+        }
+        acted = targets;
+        if (!targets.length) return prev;
+        if (next === "approved") {
+          const add = targets.reduce((s, p) => s + p.amount, 0);
+          if (add) setSpendToday((s) => Math.round((s + add) * 10) / 10);
+        }
+        const ids = new Set(targets.map((p) => p.id));
+        return prev.map((p) => (ids.has(p.id) ? { ...p, status: next } : p));
+      });
+      return acted;
+    },
+    [],
+  );
+
+  const resolvePurchase = useCallback(
+    (id: string, next: "approved" | "declined") => {
+      resolveHeld(next, { purchaseId: id });
+    },
+    [resolveHeld],
+  );
 
   const value = useMemo(
     () => ({
@@ -274,6 +314,7 @@ export function BoProvider({ children }: { children: ReactNode }) {
       openConnectProtect,
       closeConnectProtect,
       resolvePurchase,
+      resolveHeld,
       spendToday,
     }),
     [
@@ -302,6 +343,7 @@ export function BoProvider({ children }: { children: ReactNode }) {
       openConnectProtect,
       closeConnectProtect,
       resolvePurchase,
+      resolveHeld,
       spendToday,
     ],
   );

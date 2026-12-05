@@ -43,7 +43,7 @@ type ConfirmDecide = {
 };
 
 export default function Dashboard() {
-  const { agents: fleet, purchases, openProtectModal, resolvePurchase, select, spendToday } = useBo();
+  const { agents: fleet, purchases, openProtectModal, resolvePurchase, resolveHeld, select, spendToday } = useBo();
   const [groupBy, setGroupBy] = useState<GroupBy>("dept");
   const [openDept, setOpenDept] = useState<string | null>("marketing");
   const [decideConfirm, setDecideConfirm] = useState<ConfirmDecide | null>(null);
@@ -467,7 +467,19 @@ export default function Dashboard() {
               <button
                 type="button"
                 onClick={() => {
-                  resolvePurchase(decideConfirm.id, decideConfirm.intent);
+                  // Always resolve against the live held registry by id
+                  const acted = resolveHeld(decideConfirm.intent, { purchaseId: decideConfirm.id });
+                  if (!acted.length) {
+                    // id race: fall back to matching merchant+amount still held
+                    const live = purchases.find(
+                      (p) =>
+                        p.status === "held" &&
+                        p.merchant === decideConfirm.merchant &&
+                        p.amount === decideConfirm.amount,
+                    );
+                    if (live) resolveHeld(decideConfirm.intent, { purchaseId: live.id });
+                    else resolvePurchase(decideConfirm.id, decideConfirm.intent);
+                  }
                   setDecideConfirm(null);
                 }}
                 className={`flex-1 rounded-[12px] py-2.5 text-sm font-semibold text-white ${
