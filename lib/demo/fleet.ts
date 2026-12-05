@@ -366,48 +366,77 @@ export const INITIAL_FLEET: FleetNode[] = INITIAL_AGENTS.map((a) => ({
 /** Fixed epoch offsets so SSR/prerender stays deterministic (no Date.now()). */
 const SEED_T0 = 1_735_000_000_000;
 
+function P(
+  id: string,
+  agentId: string,
+  merchant: string,
+  amount: number,
+  status: Purchase["status"],
+  agoMs: number,
+): Purchase {
+  return { id, agentId, merchant, amount, status, at: SEED_T0 - agoMs };
+}
+
+/** Seed spend per agent — also powers Agent Detail when Mongo requests are empty. */
 export const SEED_PURCHASES: Purchase[] = [
-  {
-    id: "p1",
-    agentId: "meta-buyer",
-    merchant: "meta.com/ads",
-    amount: 420,
-    status: "approved",
-    at: SEED_T0 - 40000,
-  },
-  {
-    id: "p2",
-    agentId: "ap-clerk",
-    merchant: "acme-supplies.biz",
-    amount: 1280,
-    status: "held",
-    at: SEED_T0 - 90000,
-  },
-  {
-    id: "p3",
-    agentId: "aws-buyer",
-    merchant: "aws.amazon.com",
-    amount: 310,
-    status: "approved",
-    at: SEED_T0 - 120000,
-  },
-  {
-    id: "p4",
-    agentId: "greenhouse",
-    merchant: "greenhouse.io",
-    amount: 199,
-    status: "approved",
-    at: SEED_T0 - 180000,
-  },
-  {
-    id: "p5",
-    agentId: "travel-booker",
-    merchant: "giftcards-now.ru",
-    amount: 500,
-    status: "declined",
-    at: SEED_T0 - 220000,
-  },
+  // Marketing / Meta → Detail beId procurebot
+  P("p1", "meta-buyer", "meta.com/ads", 420, "approved", 40_000),
+  P("p1b", "meta-buyer", "facebook.com/business", 890, "approved", 95_000),
+  P("p1c", "meta-buyer", "meta.com/ads", 215, "held", 140_000),
+  P("p1d", "meta-buyer", "lookalike-cdn.net", 640, "declined", 200_000),
+  // Instagram
+  P("pig1", "ig-ads", "instagram.com/ads", 310, "approved", 55_000),
+  P("pig2", "ig-ads", "instagram.com/ads", 180, "approved", 110_000),
+  P("pig3", "ig-ads", "fb.me/boost", 95, "held", 160_000),
+  // LinkedIn
+  P("pli1", "li-ads", "linkedin.com/campaign", 275, "approved", 70_000),
+  P("pli2", "li-ads", "linkedin.com/campaign", 440, "approved", 150_000),
+  // Google Ads
+  P("pg1", "google-ads", "ads.google.com", 520, "held", 45_000),
+  P("pg2", "google-ads", "ads.google.com", 190, "approved", 130_000),
+  // HubSpot
+  P("ph1", "hubspot-ops", "hubspot.com", 99, "approved", 80_000),
+  // Finance AP → Detail beId procurebot
+  P("p2", "ap-clerk", "acme-supplies.biz", 1280, "held", 90_000),
+  P("p2b", "ap-clerk", "bill.com", 406, "approved", 120_000),
+  P("p2c", "ap-clerk", "vendor-ap.io", 268, "held", 160_000),
+  P("p2d", "ap-clerk", "office-depot.com", 378, "approved", 210_000),
+  P("p2e", "ap-clerk", "aws.amazon.com", 67, "approved", 250_000),
+  // Concur
+  P("pc1", "expense-bot", "concur.com", 142, "approved", 60_000),
+  P("pc2", "expense-bot", "uber.com", 48, "approved", 100_000),
+  P("pc3", "expense-bot", "delta.com", 612, "held", 180_000),
+  // HR
+  P("p4", "greenhouse", "greenhouse.io", 199, "approved", 180_000),
+  P("p4b", "greenhouse", "greenhouse.io", 499, "approved", 240_000),
+  P("pw1", "workday-hr", "workday.com", 320, "approved", 100_000),
+  // Ops travel
+  P("p5", "travel-booker", "giftcards-now.ru", 500, "declined", 220_000),
+  P("p5b", "travel-booker", "expedia.com", 780, "held", 100_000),
+  P("p5c", "travel-booker", "united.com", 340, "approved", 160_000),
+  // IT
+  P("p3", "aws-buyer", "aws.amazon.com", 310, "approved", 120_000),
+  P("p3b", "aws-buyer", "aws.amazon.com", 890, "approved", 200_000),
+  P("p3c", "aws-buyer", "aws.amazon.com", 1250, "held", 260_000),
+  P("ps1", "saas-buyer", "notion.so", 120, "approved", 90_000),
+  P("ps2", "saas-buyer", "figma.com", 180, "approved", 170_000),
 ];
+
+export function purchasesForAgent(purchases: Purchase[], agentId: string) {
+  return purchases.filter((p) => p.agentId === agentId).sort((a, b) => b.at - a.at);
+}
+
+/** Map backend agent ids (procurebot, travelbot…) to demo fleet agent ids. */
+export function fleetIdsForBeId(beId: string): string[] {
+  return INITIAL_AGENTS.filter((a) => a.beId === beId).map((a) => a.id);
+}
+
+export function demoPurchasesForBeId(beId: string, purchases: Purchase[] = SEED_PURCHASES) {
+  const ids = new Set(fleetIdsForBeId(beId));
+  // Also accept exact fleet id if someone opens /agents/ap-clerk style later
+  ids.add(beId);
+  return purchases.filter((p) => ids.has(p.agentId)).sort((a, b) => b.at - a.at);
+}
 
 export type ConnectorKind =
   | "claude"
