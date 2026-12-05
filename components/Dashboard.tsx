@@ -40,23 +40,29 @@ export default function Dashboard() {
   const [openDept, setOpenDept] = useState<string | null>("marketing");
   const action = useAction();
 
-  const held = useMemo(
-    () =>
-      purchases
-        .filter((p) => p.status === "held")
-        .map((p) => {
-          const agent = fleet.find((a) => a.id === p.agentId);
-          const dept = agent ? DEPTS.find((d) => d.id === agent.deptId) : undefined;
-          return {
-            ...p,
-            agent,
-            dept,
-            reason: holdReason(p.id, p.merchant),
-            remaining: agent ? Math.max(0, agent.budget - agent.spent) : 0,
-          };
-        }),
-    [purchases, fleet],
-  );
+  const held = useMemo(() => {
+    const rows = purchases
+      .filter((p) => p.status === "held")
+      .map((p) => {
+        const agent = fleet.find((a) => a.id === p.agentId);
+        const dept = agent ? DEPTS.find((d) => d.id === agent.deptId) : undefined;
+        const critical =
+          p.amount >= 500 ||
+          /lookalike|\.ru|giftcard/i.test(p.merchant) ||
+          !!agent?.recentFlags.some((f) => f.severity === "critical");
+        return {
+          ...p,
+          agent,
+          dept,
+          reason: holdReason(p.id, p.merchant),
+          remaining: agent ? Math.max(0, agent.budget - agent.spent) : 0,
+          critical,
+          priority: critical ? 0 : p.amount >= 250 ? 1 : 2,
+        };
+      });
+    // Critical first, then higher amounts
+    return rows.sort((a, b) => a.priority - b.priority || b.amount - a.amount);
+  }, [purchases, fleet]);
 
   const flags = useMemo(() => {
     const critical = fleet.flatMap((a) =>
@@ -203,8 +209,14 @@ export default function Dashboard() {
                           <span className="font-mono text-[10px] text-[var(--leash-muted)]">{timeOf(h.at)}</span>
                         </div>
                       </button>
-                      <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-800">
-                        Held
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                          h.critical
+                            ? "bg-rose-100 text-rose-800"
+                            : "bg-amber-100 text-amber-800"
+                        }`}
+                      >
+                        {h.critical ? "Critical" : "Held"}
                       </span>
                     </div>
 

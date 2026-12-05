@@ -4,37 +4,18 @@ type Body = {
   message: string;
   selection?: { type: string; id?: string; name?: string };
   fleetSummary?: string;
-  boSnapshot?: {
-    totalSpent?: number;
-    totalBudget?: number;
-    agentCount?: number;
-    heldExceptions?: number;
-    unprotectedAgents?: string[];
-    connectorsConnected?: number;
-    agents?: Array<{
-      id: string;
-      name: string;
-      dept: string;
-      protected: boolean;
-      spent: number;
-      budget: number;
-      status: string;
-    }>;
-    recentPurchases?: Array<{
-      id: string;
-      agentId: string;
-      merchant: string;
-      amount: number;
-      status: string;
-    }>;
-  };
+  boSnapshot?: Record<string, unknown>;
 };
 
 export type CopilotAction =
   | { type: "navigate"; href: string }
-  | { type: "open_protect"; agentId?: string; intent: "protect" | "unprotect" }
+  | { type: "open_protect"; agentId?: string; intent: "protect" | "unprotect" | "settings" }
   | { type: "protect_all" }
-  | { type: "total_spend" };
+  | { type: "total_spend" }
+  | { type: "list_flags" }
+  | { type: "list_held" }
+  | { type: "approve_held"; purchaseId?: string; agentId?: string }
+  | { type: "deny_held"; purchaseId?: string; agentId?: string };
 
 type CopilotLink = { label: string; href: string };
 
@@ -46,35 +27,36 @@ function demoReply(message: string, selection?: Body["selection"], snap?: Body["
         ? `You're looking at **${selection.name}**. `
         : "";
   const lower = message.toLowerCase();
-  if (lower.includes("total") || lower.includes("overall") || lower.includes("how much")) {
-    const spent = snap?.totalSpent ?? 0;
-    const budget = snap?.totalBudget ?? 0;
-    return `${sel}Overall spend from the live BO is $${spent.toLocaleString()} of $${budget.toLocaleString()} budget.`;
+  const spent = Number(snap?.spendToday ?? snap?.totalSpent ?? 0);
+  const budget = Number(snap?.totalBudget ?? 0);
+  const held = Number(snap?.heldExceptions ?? 0);
+  const flags = Array.isArray(snap?.flags) ? (snap!.flags as unknown[]) : [];
+
+  if (lower.includes("total") || lower.includes("overall") || lower.includes("how much") || lower.includes("money")) {
+    return `${sel}Spend today is $${spent.toLocaleString()}. Mandate budget across agents is $${budget.toLocaleString()}. ${held} held exception(s).`;
   }
-  if (lower.includes("protect") || lower.includes("set up") || lower.includes("setup")) {
-    return `${sel}I can open Protect confirm for an agent, or protect every unprotected wallet. Try "protect all" or "unprotect Google Ads Scout".`;
+  if (lower.includes("flag") || lower.includes("ads")) {
+    return `${sel}${flags.length} flag(s) in the BO. Open Live activity for Critical vs Warnings, or ask me to Protect an agent.`;
   }
-  if (lower.includes("test") || lower.includes("scam")) {
-    return `${sel}Open Live activity, then run \`npm run demo:2\` for a scam freeze. I'll watch the queue with you.`;
+  if (lower.includes("held") || lower.includes("needs you") || lower.includes("exception")) {
+    return `${sel}${held} held exception(s) need Approve or Deny. Say "approve Meta Ads Buyer" or "deny the held".`;
   }
-  return `${sel}I can open Budgets/Connections, total spend, or Protect/Unprotect with a confirm. Try "show all agents" or "total spend".`;
+  if (lower.includes("approve") || lower.includes("deny") || lower.includes("protect")) {
+    return `${sel}I can Approve/Deny held exceptions and open Protect from chat. Name the agent when you can.`;
+  }
+  return `${sel}I only use live BO data: spend, flags, held exceptions, agents, connectors. Try "overall money", "flagged ads", or "approve the held".`;
 }
 
 function extractActions(message: string): CopilotAction[] {
   const lower = message.toLowerCase();
   const actions: CopilotAction[] = [];
-  if (
-    lower.includes("all agents") ||
-    lower.includes("open budgets") ||
-    lower.includes("show agents") ||
-    lower.includes("budgets page")
-  ) {
+  if (lower.includes("all agents") || lower.includes("open budgets") || lower.includes("show agents")) {
     actions.push({ type: "navigate", href: "/mandates" });
   }
-  if (lower.includes("connection") || lower.includes("connectors") || lower.includes("what can")) {
+  if (lower.includes("connection") || lower.includes("connectors")) {
     actions.push({ type: "navigate", href: "/connectors" });
   }
-  if (lower.includes("live activity") || lower.includes("ops")) {
+  if (lower.includes("live activity") || lower.includes("ops") || lower.includes("needs you")) {
     actions.push({ type: "navigate", href: "/ops" });
   }
   if (lower.includes("history") || lower.includes("audit")) {
@@ -86,16 +68,27 @@ function extractActions(message: string): CopilotAction[] {
   if (
     lower.includes("total spend") ||
     lower.includes("overall spend") ||
+    lower.includes("overall money") ||
     lower.includes("how much") ||
-    lower.includes("sum spend")
+    lower.includes("spend today")
   ) {
     actions.push({ type: "total_spend" });
   }
+  if (lower.includes("flag") || (lower.includes("ads") && (lower.includes("warn") || lower.includes("problem")))) {
+    actions.push({ type: "list_flags" });
+  }
+  if (lower.includes("held") || lower.includes("exception")) {
+    if (!lower.includes("approve") && !lower.includes("deny")) actions.push({ type: "list_held" });
+  }
+  if (/\bapprove\b/.test(lower)) actions.push({ type: "approve_held" });
+  if (/\bdeny\b/.test(lower) || /\breject\b/.test(lower)) actions.push({ type: "deny_held" });
   if (lower.includes("protect all") || lower.includes("protect every")) {
     actions.push({ type: "protect_all" });
   } else if (lower.includes("unprotect")) {
     actions.push({ type: "open_protect", intent: "unprotect" });
-  } else if (/\bprotect\b/.test(lower) && !lower.includes("settings")) {
+  } else if (lower.includes("protect settings")) {
+    actions.push({ type: "open_protect", intent: "settings" });
+  } else if (/\bprotect\b/.test(lower) && !lower.includes("protected")) {
     actions.push({ type: "open_protect", intent: "protect" });
   }
   return actions;
@@ -119,15 +112,17 @@ function linksForActions(actions: CopilotAction[]): CopilotLink[] {
                   : a.href;
       links.push({ label, href: a.href });
     }
-    if (a.type === "total_spend") {
-      links.push(
-        { label: "Live activity", href: "/ops" },
-        { label: "Budgets", href: "/mandates" },
-        { label: "History", href: "/audit" },
-      );
+    if (
+      a.type === "total_spend" ||
+      a.type === "list_flags" ||
+      a.type === "list_held" ||
+      a.type === "approve_held" ||
+      a.type === "deny_held"
+    ) {
+      links.push({ label: "Live activity", href: "/ops" });
     }
     if (a.type === "protect_all" || a.type === "open_protect") {
-      links.push({ label: "Budgets", href: "/mandates" }, { label: "Home", href: "/" });
+      links.push({ label: "Budgets", href: "/mandates" }, { label: "Live activity", href: "/ops" });
     }
   }
   return links.filter((l, i, arr) => arr.findIndex((x) => x.href === l.href) === i);
@@ -140,15 +135,16 @@ async function geminiReply(
   fleetSummary?: string,
   snap?: Body["boSnapshot"],
 ) {
-  const system = `You are Leash AI, co-pilot for the Leash payment-control backoffice.
-GROUNDING RULES (strict):
-- Answer ONLY from the BO snapshot JSON below. Never invent agents, spend, merchants, or connectors.
-- Prefer "Protected". Never say harness/Cognee/Voyage. Never invent card numbers.
-- When you take or recommend an action, name the in-app page (Home, Live activity, Connections, Budgets, History) and path (/ , /ops, /connectors, /mandates, /audit).
-- Be concise (≤70 words). No em dashes.
+  const system = `You are Leash AI for the Leash payment-control backoffice.
+GROUNDING (strict):
+- Answer ONLY from the BO snapshot JSON. Never invent agents, spend, merchants, flags, or connectors.
+- You can explain overall money (spendToday, totals), flagged ads/warnings, and held "Needs you" items.
+- UI actions available (client will run them): total_spend, list_flags, list_held, approve_held, deny_held, open_protect, protect_all, navigate.
+- Prefer "Protected". Never say harness/Cognee/Voyage. No card numbers. No em dashes. ≤80 words.
+- If the user asks to approve/deny/protect, acknowledge and name the agent from the snapshot when present.
 Selection: ${JSON.stringify(selection ?? {})}
-Fleet summary: ${fleetSummary ?? "n/a"}
-BO snapshot (source of truth): ${JSON.stringify(snap ?? {})}`;
+Fleet: ${fleetSummary ?? "n/a"}
+BO snapshot: ${JSON.stringify(snap ?? {})}`;
 
   const res = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -158,8 +154,8 @@ BO snapshot (source of truth): ${JSON.stringify(snap ?? {})}`;
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: `${system}\n\nUser: ${message}` }] }],
         generationConfig: {
-          temperature: 0.2,
-          maxOutputTokens: 400,
+          temperature: 0.15,
+          maxOutputTokens: 450,
           thinkingConfig: { thinkingBudget: 0 },
         },
       }),

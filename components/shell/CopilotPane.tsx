@@ -59,7 +59,7 @@ function ChatBody({
   return (
     <>
       <div className={`flex flex-wrap gap-1.5 border-b border-[var(--leash-border)] px-3 py-2 ${compact ? "" : ""}`}>
-        {["Overall spend", "Protect all", "Show all agents"].map((q) => (
+        {["Overall money", "Flagged ads", "Needs you", "Approve the held"].map((q) => (
           <button
             key={q}
             type="button"
